@@ -1,0 +1,170 @@
+<!-- Mobile Native Bridge -->
+<!-- Mobile Native Bridge -->
+<script>
+(function() {
+    const isNative = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+    
+    if (!isNative) return;
+
+    // Override localStorage with Capacitor Preferences for persistence
+    const { Preferences } = window.Capacitor.Plugins;
+    
+    // Backup original localStorage
+    const nativeStorage = {
+        async get(key) {
+            const { value } = await Preferences.get({ key });
+            return value;
+        },
+        async set(key, value) {
+            await Preferences.set({ key, value });
+        },
+        async remove(key) {
+            await Preferences.remove({ key });
+        }
+    };
+
+    // Sync localStorage writes to native storage for persistence across app updates
+    const originalSetItem = localStorage.setItem.bind(localStorage);
+    localStorage.setItem = function(key, value) {
+        originalSetItem(key, value);
+        if (key === 'myduka_v21' || key === 'myduka_cart_v21' || key === 'myduka_machine_id') {
+            nativeStorage.set(key, value).catch(() => {});
+        }
+    };
+
+    // Override clipboard
+    window.copyMachineId = async function(elementId) {
+        const text = document.getElementById(elementId).innerText;
+        try {
+            await window.Capacitor.Plugins.Clipboard.write({ string: text });
+            showToast("Machine ID copied!");
+        } catch(e) {
+            showToast("Copy failed", "error");
+        }
+    };
+
+    // Override print for Android
+    window.triggerPrint = function() {
+        const receiptHTML = document.getElementById('receiptPrintArea').innerHTML;
+        // Use Android print service
+        if (window.Capacitor.Plugins.Printer) {
+            window.Capacitor.Plugins.Printer.print(receiptHTML);
+        } else {
+            // Fallback: use share
+            window.Capacitor.Plugins.Share.share({
+                title: 'Receipt',
+                text: document.getElementById('receiptPrintArea').innerText
+            });
+        }
+    };
+
+    // Back button handling
+    window.Capacitor.Plugins.App.addListener('backButton', ({ canGoBack }) => {
+        const sideMenu = document.getElementById('sideMenu');
+        const activeModal = document.querySelector('.modal-overlay[style*="flex"]');
+        
+        if (activeModal) {
+            activeModal.style.display = 'none';
+            return;
+        }
+        if (sideMenu.classList.contains('active')) {
+            toggleMenu();
+            return;
+        }
+        const activeTab = document.querySelector('.tab-content.active');
+        if (activeTab && activeTab.id !== 'tab-pos') {
+            switchTab('pos');
+            return;
+        }
+        if (confirm('Exit MyDuka POS?')) {
+            window.Capacitor.Plugins.App.exitApp();
+        }
+    });
+
+    console.log('✅ MyDuka POS native bridge loaded');
+})();
+</script>
+<script>
+(function() {
+    const isNative = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+    
+    if (!isNative) return;
+
+    // Override localStorage with Capacitor Preferences for persistence
+    const { Preferences } = window.Capacitor.Plugins;
+    
+    // Backup original localStorage
+    const nativeStorage = {
+        async get(key) {
+            const { value } = await Preferences.get({ key });
+            return value;
+        },
+        async set(key, value) {
+            await Preferences.set({ key, value });
+        },
+        async remove(key) {
+            await Preferences.remove({ key });
+        }
+    };
+
+    // Sync localStorage writes to native storage for persistence across app updates
+    const originalSetItem = localStorage.setItem.bind(localStorage);
+    localStorage.setItem = function(key, value) {
+        originalSetItem(key, value);
+        if (key === 'myduka_v21' || key === 'myduka_cart_v21' || key === 'myduka_machine_id') {
+            nativeStorage.set(key, value).catch(() => {});
+        }
+    };
+
+    // Override clipboard
+    window.copyMachineId = async function(elementId) {
+        const text = document.getElementById(elementId).innerText;
+        try {
+            await window.Capacitor.Plugins.Clipboard.write({ string: text });
+            showToast("Machine ID copied!");
+        } catch(e) {
+            showToast("Copy failed", "error");
+        }
+    };
+
+    // Override print for Android
+    window.triggerPrint = function() {
+        const receiptHTML = document.getElementById('receiptPrintArea').innerHTML;
+        // Use Android print service
+        if (window.Capacitor.Plugins.Printer) {
+            window.Capacitor.Plugins.Printer.print(receiptHTML);
+        } else {
+            // Fallback: use share
+            window.Capacitor.Plugins.Share.share({
+                title: 'Receipt',
+                text: document.getElementById('receiptPrintArea').innerText
+            });
+        }
+    };
+
+    // Back button handling
+    window.Capacitor.Plugins.App.addListener('backButton', ({ canGoBack }) => {
+        const sideMenu = document.getElementById('sideMenu');
+        const activeModal = document.querySelector('.modal-overlay[style*="flex"]');
+        
+        if (activeModal) {
+            activeModal.style.display = 'none';
+            return;
+        }
+        if (sideMenu.classList.contains('active')) {
+            toggleMenu();
+            return;
+        }
+        const activeTab = document.querySelector('.tab-content.active');
+        if (activeTab && activeTab.id !== 'tab-pos') {
+            switchTab('pos');
+            return;
+        }
+        if (confirm('Exit MyDuka POS?')) {
+            window.Capacitor.Plugins.App.exitApp();
+        }
+    });
+
+    console.log('✅ MyDuka POS native bridge loaded');
+})();
+</script>
