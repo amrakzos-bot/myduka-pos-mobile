@@ -1,170 +1,2624 @@
-<!-- Mobile Native Bridge -->
-<!-- Mobile Native Bridge -->
-<script>
-(function() {
-    const isNative = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <title>MyDuka POS</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23006600' rx='20'/%3E%3Ctext x='50' y='70' font-family='sans-serif' font-weight='900' font-size='55' fill='white' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
+    <style>
+        :root {
+            --ke-black: #0f172a; --ke-red: #BB0000; --ke-green: #006600; --ke-white: #ffffff;
+            --bg-base: #f4f6f8; --text-dark: #1e293b; --text-muted: #64748b; --border: #e2e8f0;
+            --grid-line: #f1f5f9; --ke-yellow: #f59e0b;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-tap-highlight-color: transparent;}
+        body { background-color: var(--bg-base); color: var(--text-dark); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+        #toast-container { position: fixed; top: 20px; right: 20px; z-index: 10000; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+        .toast { background: white; padding: 12px 20px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 10px; border-left: 4px solid var(--ke-green); animation: slideIn 0.3s forwards; pointer-events: auto; }
+        .toast.error { border-left-color: var(--ke-red); }
+        .toast.warning { border-left-color: var(--ke-yellow); }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes slideOut { from { transform: translateX(0); opacity: 1; } to { transform: translateX(100%); opacity: 0; } }
+
+        #receiptPrintArea { display: none; font-family: 'Courier New', Courier, monospace; width: 78mm; padding: 5px; background: white; color: black; }
+        @media print { 
+            body * { visibility: hidden; } 
+            #receiptPrintArea, #receiptPrintArea * { visibility: visible; } 
+            #receiptPrintArea { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0; } 
+            @page { margin: 0; } 
+        }
+        
+        #loginScreen, #licenseScreen { position: fixed; inset: 0; background: var(--ke-black); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 9999; padding: 20px; overflow-y: auto;}
+        .login-card { background: var(--ke-white); padding: 30px; border-radius: 16px; width: 100%; max-width: 350px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); border-top: 6px solid var(--ke-green); margin: auto;}
+        .login-card h2 { text-align: center; margin-bottom: 20px; font-size: 22px; color: var(--ke-black);}
+        .login-card input { width: 100%; padding: 12px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 8px; outline: none; font-size: 14px; background: #f8fafc;}
+        .login-card input:focus { border-color: var(--ke-green); background: #fff; }
+        .login-card button { width: 100%; padding: 14px; background: var(--ke-green); color: white; border: none; border-radius: 8px; font-weight: 800; font-size: 15px; cursor: pointer;}
+        
+        #licenseScreen { display: none; background: var(--bg-base); }
+        .license-header { text-align: center; margin-bottom: 20px; }
+        .license-header h1 { color: var(--ke-black); font-size: 24px; margin-bottom: 8px; }
+        .license-header p { color: var(--text-muted); font-size: 14px; }
+        .machine-id-box { background: var(--ke-white); padding: 10px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 10px; text-align: center; font-family: monospace; font-size: 16px; font-weight: bold; color: var(--ke-red); display: flex; justify-content: center; align-items: center; gap: 10px;}
+        .copy-btn { background: var(--ke-green); color: white; border: none; border-radius: 4px; padding: 4px 8px; font-size: 11px; cursor: pointer;}
+        .pricing-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 600px; margin-bottom: 20px;}
+        .pricing-card { background: var(--ke-white); border: 2px solid var(--border); border-radius: 12px; padding: 16px; text-align: center; cursor: pointer; transition: 0.2s; }
+        .pricing-card.selected { border-color: var(--ke-green); background: #f0fdf4; box-shadow: 0 4px 12px rgba(0,102,0,0.15); }
+        .pricing-card h3 { font-size: 14px; color: var(--text-dark); margin-bottom: 4px; }
+        .pricing-card .price { font-size: 22px; font-weight: 800; color: var(--ke-green); margin-bottom: 4px;}
+        .pricing-card p { font-size: 11px; color: var(--text-muted); }
+        .pay-license-btn { width: 100%; max-width: 400px; padding: 16px; background: var(--ke-green); color: white; border: none; border-radius: 12px; font-weight: 800; font-size: 16px; cursor: pointer; margin-bottom: 20px;}
+        .logout-link { color: var(--text-muted); font-size: 12px; text-decoration: underline; cursor: pointer; }
+
+        .topbar { background: linear-gradient(135deg, var(--ke-black) 0%, #1e293b 100%); padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid var(--ke-red); z-index: 100; flex-shrink: 0; display: none;}
+        .header-left { display: flex; align-items: center; gap: 12px; color: white; }
+        .back-btn { font-size: 14px; font-weight: bold; cursor: pointer; padding: 8px 12px; background: rgba(255,255,255,0.1); border-radius: 8px; display: none; }
+        .hamburger { font-size: 24px; cursor: pointer; padding: 8px; background: rgba(255,255,255,0.1); border-radius: 8px; line-height: 1; }
+        .brand-text h1 { font-size: 16px; font-weight: 800; color: var(--ke-white);}
+        .brand-text p { font-size: 10px; color: var(--ke-green); font-weight: 700; }
+        #topBarDateTime { font-size: 12px; font-weight: 700; color: #cbd5e1; margin-left: 10px; padding-left: 10px; border-left: 1px solid #334155; display: none; }
+        .logout-btn { background: var(--ke-red); color: white; border: none; padding: 6px 10px; border-radius: 6px; font-size: 11px; font-weight: bold; cursor: pointer;}
+        .refresh-btn { background: rgba(255,255,255,0.1); color: white; border: none; padding: 6px 10px; border-radius: 6px; font-size: 14px; cursor: pointer; margin-left: 10px;}
+        
+        .menu-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(2px); display: none; z-index: 199; }
+        .menu-overlay.active { display: block; }
+        .side-menu { position: fixed; top: 0; left: -300px; bottom: 0; width: 300px; background: var(--ke-black); z-index: 200; transition: left 0.3s ease; display: flex; flex-direction: column; }
+        .side-menu.active { left: 0; }
+        .side-header { background: var(--ke-green); color: white; padding: 24px 20px; border-bottom: 2px solid var(--ke-red);}
+        .side-header h2 { font-size: 18px; font-weight: 800; }
+        .menu-links { flex: 1; padding: 12px 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;}
+        .menu-widget { border: 2px solid var(--ke-red); border-radius: 10px; padding: 14px 16px; font-size: 14px; font-weight: 700; color: #cbd5e1; display: flex; align-items: center; gap: 12px; cursor: pointer; transition: 0.2s;}
+        .menu-widget span { font-size: 18px; }
+        .menu-widget.active { background: rgba(187, 0, 0, 0.15); color: var(--ke-white); }
+        
+        .main-content { flex: 1; overflow-y: auto; padding: 16px; display: none; flex-direction: column; position: relative; padding-bottom: 50px;}
+        .tab-content { display: none; flex: 1; flex-direction: column; min-height: 0; height: 100%;}
+        .tab-content.active { display: flex; }
+        .page-header { margin-bottom: 12px; flex-shrink: 0; display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; flex-wrap: wrap;}
+        .page-title { font-size: 20px; font-weight: 800; }
+        
+        .report-container { background: var(--ke-white); border-radius: 10px; border: 1px solid var(--border); overflow: hidden; flex: 1; display: flex; flex-direction: column;}
+        .table-scroll { overflow-x: auto; flex: 1;}
+        .excel-table { width: 100%; border-collapse: collapse; font-size: 13px; white-space: nowrap; }
+        .excel-table th, .excel-table td { border: 1px solid var(--grid-line); padding: 12px 14px; text-align: left; }
+        .excel-table th { background: #e2e8f0; font-weight: 800; color: var(--text-dark); position: sticky; top: 0; z-index: 10; text-transform: uppercase; font-size: 11px;}
+        .excel-table tr:nth-child(even) { background: #f8fafc; }
+        .excel-table tr:hover { background: #f1f5f9; }
+        .excel-table td.text-right { text-align: right; font-weight: 700; }
+        .excel-table td.text-center { text-align: center; }
+        
+        .filter-bar { display: flex; gap: 6px; margin-bottom: 12px; overflow-x: auto; padding-bottom: 4px; flex-shrink: 0;}
+        .filter-btn { padding: 6px 12px; border-radius: 20px; font-size: 11px; font-weight: 700; border: 1px solid var(--border); background: white; cursor: pointer; white-space: nowrap;}
+        .filter-btn.active { background: var(--ke-green); color: white; border-color: var(--ke-green); }
+        
+        .pos-container { display: flex; flex: 1; gap: 12px; min-height: 0; overflow: hidden; flex-direction: row;}
+        .pos-products { flex: 1.5; display: flex; flex-direction: column; min-width: 0; height: 100%; }
+        .search-bar { padding: 10px 14px; border: 2px solid var(--border); border-radius: 8px; font-size: 16px; width: 100%; outline: none; margin-bottom: 10px; flex-shrink: 0; font-weight: 600; background: #fff;}
+        .search-bar:focus { border-color: var(--ke-green); }
+        .product-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; overflow-y: auto; align-content: start; padding-bottom: 20px; flex: 1;}
+        .product-card { background: white; border: 1px solid var(--border); border-radius: 10px; padding: 10px; cursor: pointer; position: relative; display: flex; flex-direction: column; justify-content: space-between; min-height: 90px; transition: 0.1s;}
+        .product-card:active:not(.out-of-stock) { border-color: var(--ke-green); background: #f0fdf4; transform: scale(0.98); }
+        .product-card.out-of-stock { opacity: 0.6; background: #f8fafc; cursor: not-allowed; }
+        .p-name { font-weight: 800; font-size: 14px; margin-bottom: 4px; line-height: 1.2; color: #111;}
+        .p-price { color: var(--ke-green); font-weight: 800; font-size: 15px;}
+        .p-badge { position: absolute; top: 6px; right: 6px; background: #dcfce7; color: var(--ke-green); padding: 2px 4px; border-radius: 4px; font-size: 9px; font-weight: 800; }
+        
+        .pos-cart { flex: 1; background: var(--ke-white); border-radius: 10px; display: flex; flex-direction: column; border: 1px solid var(--border); overflow: hidden; height: 100%; }
+        .cart-header { padding: 10px 12px; background: #f8fafc; border-bottom: 1px solid var(--border); font-weight: 800; font-size: 12px; flex-shrink: 0; display: flex; justify-content: space-between; align-items:center;}
+        .clear-cart-btn { font-size: 10px; color: var(--ke-red); cursor: pointer; text-decoration: underline; }
+        .cart-items { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+        .cart-item { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed var(--border); padding-bottom: 6px; }
+        .cart-qty-ctrl { display: flex; align-items: center; gap: 4px; background: #f1f5f9; padding: 2px; border-radius: 4px;}
+        .qty-btn { background: var(--ke-white); border: 1px solid var(--border); width: 20px; height: 20px; border-radius: 4px; font-weight: 800; font-size: 12px; display: flex; align-items: center; justify-content: center; cursor: pointer;}
+        .cart-footer { padding: 10px; border-top: 1px solid var(--border); background: #f8fafc; flex-shrink: 0; }
+        .total-row { display: flex; justify-content: space-between; font-size: 14px; font-weight: 800; margin-bottom: 8px; }
+        .payment-methods { display: flex; gap: 4px; margin-bottom: 8px; flex-wrap: wrap;}
+        .pay-btn { flex: 1; padding: 6px; border: 1px solid var(--border); background: var(--ke-white); border-radius: 6px; font-weight: 700; font-size: 10px; text-align: center; cursor: pointer; color: var(--text-muted); min-width: 55px;}
+        .pay-btn.selected { border-color: var(--ke-green); background: #f0fdf4; color: var(--ke-green); }
+        .payment-input-box { display: none; margin-bottom: 8px; }
+        .payment-input-box.active { display: block; }
+        .input-group { margin-bottom: 6px; }
+        .input-group label { font-size: 9px; font-weight: 700; color: var(--text-muted); display: block; margin-bottom: 2px;}
+        .pay-input { width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; font-weight: 700; outline: none; transition: 0.2s; background: #fff;}
+        .pay-input:focus { border-color: var(--ke-green); }
+        .pay-input.error { border-color: var(--ke-red); background: #fef2f2; }
+        .pay-input:disabled { background: #e2e8f0; color: #64748b; }
+        .error-text { color: var(--ke-red); font-size: 10px; font-weight: 700; margin-top: 2px; display: none; }
+        .balance-row { display: flex; justify-content: space-between; font-weight: 800; font-size: 11px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border); }
+        
+        .btn { padding: 10px; border-radius: 8px; font-size: 13px; font-weight: 800; cursor: pointer; border: none; width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; transition: background 0.3s;}
+        .btn-primary { background: var(--ke-green); color: white; }
+        .btn-primary:disabled { background: #94a3b8; color: white; cursor: not-allowed;}
+        .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text-dark); }
+        .btn-sm { padding: 6px 12px; font-size: 11px; width: auto; }
+        .btn-danger { background: #fee2e2; color: var(--ke-red); }
+        
+        .inv-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; flex-shrink: 0;}
+        .inv-stat { background: white; border: 1px solid var(--border); border-radius: 8px; padding: 10px; text-align: center;}
+        .inv-stat .lbl { font-size: 9px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;}
+        .inv-stat .val { font-size: 15px; font-weight: 800; color: var(--ke-green); margin-top: 2px;}
+        .inv-stat .val.red { color: var(--ke-red); }
+        
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 300; padding: 16px; }
+        .modal { background: white; padding: 20px; border-radius: 16px; width: 100%; max-width: 420px; display: flex; flex-direction: column; max-height: 90vh; overflow-y: auto; border-top: 6px solid var(--ke-green);}
+        .modal-form { text-align: left; }
+        .modal-form label { display: block; font-size: 11px; font-weight: 700; margin-bottom: 4px; color: var(--text-muted); }
+        .modal-form input, .modal-form select, .modal-form textarea { width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 8px; outline: none; font-size: 14px; background: #f8fafc; }
+        .modal-form input:focus, .modal-form select:focus { border-color: var(--ke-green); background: #fff; }
+        .modal-form input.error, .modal-form textarea.error { border-color: var(--ke-red); background: #fef2f2; }
+        .spinner { border: 4px solid #f3f3f3; border-top: 4px solid var(--ke-green); border-radius: 50%; width: 36px; height: 36px; animation: spin 1s linear infinite; margin: 0 auto 16px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .empty-state { text-align: center; padding: 20px; color: var(--text-muted); font-size: 13px; font-weight: 500; }
+        
+        .toggle-switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #ccc; transition: .4s; border-radius: 24px; }
+        .slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--ke-green); }
+        input:checked + .slider:before { transform: translateX(20px); }
+        
+        .ai-chat { display: flex; flex-direction: column; height: calc(100vh - 200px); border: 1px solid var(--border); border-radius: 12px; background: #f8fafc; overflow: hidden; }
+        .ai-messages { flex: 1; padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        .msg { padding: 10px 14px; border-radius: 10px; font-size: 13px; max-width: 85%; line-height: 1.4; }
+        .msg-ai { background: #ede9fe; color: #4c1d95; align-self: flex-start; border-bottom-left-radius: 0;}
+        .msg-user { background: var(--ke-green); color: white; align-self: flex-end; border-bottom-right-radius: 0;}
+        .ai-input-area { padding: 10px; display: flex; gap: 8px; background: white; border-top: 1px solid var(--border);}
+        .ai-input { flex: 1; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; outline: none;}
+        .change-display { font-size: 32px; font-weight: 800; color: var(--ke-green); text-align: center; margin: 20px 0; }
+        
+        .app-footer { position: fixed; bottom: 0; left: 0; right: 0; background: #0f172a; color: #94a3b8; text-align: center; padding: 8px; font-size: 11px; z-index: 150; font-weight: 600;}
+        .card-list { display: flex; flex-direction: column; gap: 10px; }
+        .data-card { background: white; border: 1px solid var(--border); border-radius: 8px; padding: 12px; display: flex; justify-content: space-between; align-items: center; transition: 0.2s; cursor: pointer;}
+        .data-card:hover { border-color: var(--ke-green); background: #f0fdf4; }
+        .data-title { font-size: 16px; font-weight: 800; color: var(--ke-green); }
+        .data-desc { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+        .data-value { font-size: 16px; font-weight: 800; text-align: right; }
+        .perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 15px; background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid var(--border);}
+        .perm-item { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;}
+        .perm-item input { width: auto; margin: 0; }
+        .eod-save-row { display: flex; gap: 8px; margin-top: 10px; }
+        .report-totals { display: flex; gap: 20px; padding: 10px 16px; background: #f8fafc; border-top: 1px solid var(--border); font-weight: 800; font-size: 13px; flex-wrap: wrap; }
+        .report-totals span { color: var(--ke-green); }
+        .perf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 16px; }
+        .perf-card { background: white; border: 1px solid var(--border); border-radius: 10px; padding: 14px; text-align: center; }
+        .perf-card .perf-label { font-size: 10px; text-transform: uppercase; color: var(--text-muted); font-weight: 700; }
+        .perf-card .perf-value { font-size: 20px; font-weight: 800; color: var(--ke-green); margin-top: 4px; }
+        .bar-chart { display: flex; align-items: flex-end; gap: 8px; height: 120px; padding: 10px; background: white; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 16px; }
+        .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+        .bar-fill { width: 100%; background: var(--ke-green); border-radius: 4px 4px 0 0; min-height: 2px; transition: height 0.3s; }
+        .bar-label { font-size: 9px; color: var(--text-muted); margin-top: 4px; font-weight: 700; }
+        @media (max-width: 600px) { .pos-container { flex-direction: column; } .pos-products { flex: 1; } .pos-cart { flex: 1.2; margin-top: 10px; } .inv-summary { grid-template-columns: 1fr 1fr; } }
+    </style>
+</head>
+<body>
+
+    <div id="toast-container"></div>
+
+    <div id="receiptPrintArea">
+        <div style="text-align:center; font-weight:bold; font-size:16px;" id="pr-business-name">MYDUKA POS</div>
+        <div style="text-align:center; font-size:10px;">Nairobi, Kenya</div>
+        <hr style="border-top:1px dashed black; margin:5px 0;">
+        <div style="font-size:10px;">Receipt: <span id="pr-receipt"></span></div>
+        <div style="font-size:10px;">Date: <span id="pr-date"></span></div>
+        <div style="font-size:10px;">Cashier: <span id="pr-cashier"></span></div>
+        <hr style="border-top:1px dashed black; margin:5px 0;">
+        <table style="width:100%; font-size:10px;">
+            <thead><tr><th style="text-align:left;">Item</th><th style="text-align:center;">Qty</th><th style="text-align:right;">Total</th></tr></thead>
+            <tbody id="pr-items"></tbody>
+        </table>
+        <hr style="border-top:1px dashed black; margin:5px 0;">
+        <div style="font-size:11px; display:flex; justify-content:space-between;"><span>TOTAL:</span><span id="pr-total"></span></div>
+        <div style="font-size:10px; display:flex; justify-content:space-between;"><span>Payment:</span><span id="pr-method"></span></div>
+        <div style="font-size:10px; display:flex; justify-content:space-between;"><span>Ref:</span><span id="pr-ref"></span></div>
+        <hr style="border-top:1px dashed black; margin:5px 0;">
+        <div style="text-align:center; font-size:10px;">Asante kwa kununua!</div>
+        <div style="text-align:center; font-size:10px;">Goods sold are not returnable</div>
+        <div style="text-align:center; font-size:10px; margin-top:5px; font-weight:bold;">Support: 0143831387</div>
+        <div style="text-align:center; font-size:9px; color:#555;">Powered by Amrakzos Hybrid Systems</div>
+    </div>
+
+    <div id="loginScreen">
+        <div class="login-card">
+            <h2>MyDuka POS Login</h2>
+            <input type="text" id="loginUsername" placeholder="Username" autocomplete="off">
+            <input type="password" id="loginPassword" placeholder="Password" autocomplete="off" onkeypress="if(event.key==='Enter') handleLogin()">
+            <button onclick="handleLogin()">Login</button>
+            <p style="text-align:center; font-size:11px; color:var(--text-muted); margin-top:12px;">Contact admin if you don't have credentials.</p>
+        </div>
+    </div>
+
+    <div id="licenseScreen">
+        <div class="license-header">
+            <h1>MyDuka POS Licensing</h1>
+            <p>Pay via M-Pesa: <b>0143831387</b> (Amrakzos)</p>
+        </div>
+        <div class="machine-id-box">
+            <span>Machine ID: <span id="machineIdDisplay">Loading...</span></span>
+            <button class="copy-btn" onclick="copyMachineId('machineIdDisplay')">Copy</button>
+        </div>
+        <div style="width:100%; max-width:400px; margin-bottom:20px;">
+            <label style="font-size:12px; font-weight:700; color:var(--text-dark); display:block; margin-bottom:4px;">Business Name</label>
+            <input type="text" id="businessNameInput" class="pay-input" placeholder="e.g. Ngara Hardware Store" style="font-size:16px; padding:12px;">
+        </div>
+        <div class="pricing-grid">
+            <div class="pricing-card" onclick="selectLicense(this, 'lifetime', 20000, 0)"><h3>Lifetime License</h3><div class="price">Ksh 20,000</div><p>One-time payment</p></div>
+            <div class="pricing-card" onclick="selectLicense(this, 'monthly', 2000, 1)"><h3>Monthly</h3><div class="price">Ksh 2,000</div><p>Billed every month</p></div>
+            <div class="pricing-card" onclick="selectLicense(this, 'quarterly', 5000, 3)"><h3>Quarterly</h3><div class="price">Ksh 5,000</div><p>Billed every 3 months</p></div>
+            <div class="pricing-card" onclick="selectLicense(this, 'biannual', 9000, 6)"><h3>6 Months</h3><div class="price">Ksh 9,000</div><p>Billed twice a year</p></div>
+            <div class="pricing-card" onclick="selectLicense(this, 'yearly', 15000, 12)"><h3>Yearly</h3><div class="price">Ksh 15,000</div><p>Best value</p></div>
+        </div>
+        <button class="pay-license-btn" onclick="payLicense()">Enter License Key</button>
+        <div class="logout-link" onclick="logout()">Back to Login</div>
+    </div>
+
+    <header class="topbar" id="mainHeader">
+        <div class="header-left">
+            <div class="back-btn" id="backBtn" onclick="goBack()">← Back</div>
+            <div class="hamburger" id="hamburgerBtn" onclick="toggleMenu()">☰</div>
+            <div class="brand-text">
+                <h1 id="headerBusinessName">MyDuka POS</h1>
+                <p id="userRoleDisplay">Loading...</p>
+            </div>
+            <div id="topBarDateTime"></div>
+        </div>
+        <div>
+            <button class="refresh-btn" onclick="softRefresh()" title="Refresh Data">🔄</button>
+            <button class="logout-btn" onclick="confirmLogout()">Logout</button>
+        </div>
+    </header>
+
+    <div class="menu-overlay" id="menuOverlay" onclick="toggleMenu()"></div>
+    <div class="side-menu" id="sideMenu">
+        <div class="side-header"><h2 id="menuBusinessName">MyDuka POS</h2></div>
+        <div class="menu-links" id="menuLinks"></div>
+    </div>
+
+    <main class="main-content" id="mainContent">
+        <!-- ================= POS TAB ================= -->
+        <div class="tab-content active" id="tab-pos">
+            <div class="pos-container">
+                <div class="pos-products">
+                    <input type="text" class="search-bar" id="posSearch" placeholder="🔍 Search or scan barcode..." autocomplete="off" onkeyup="filterProducts(this.value)" onkeypress="handleBarcodeEnter(event)">
+                    <div class="product-grid" id="m-product-grid"></div>
+                </div>
+                <div class="pos-cart">
+                    <div class="cart-header">
+                        <span>Order</span>
+                        <div style="display:flex; gap:8px; align-items:center;">
+                            <span id="cartBadge" style="color:var(--ke-green);">0 items</span>
+                            <span class="clear-cart-btn" onclick="confirmClearCart()">Clear</span>
+                        </div>
+                    </div>
+                    <div class="cart-items" id="m-cart-items"></div>
+                    <div class="cart-footer">
+                        <div id="loyalty-customer-box" style="display:none; margin-bottom:8px;">
+                            <div class="input-group">
+                                <label>Customer Search (ID / Phone)</label>
+                                <input type="text" class="pay-input" id="pos-customer-search" placeholder="Type ID or Phone..." autocomplete="off" oninput="searchLoyaltyCustomer(this.value)">
+                                <div id="loyalty-result" style="font-size:11px; color:var(--ke-green); font-weight:bold; margin-top:2px;"></div>
+                            </div>
+                        </div>
+                        
+                        <div class="total-row">
+                            <span>Total:</span>
+                            <span id="m-cart-total">KES 0</span>
+                        </div>
+                        <div class="payment-methods">
+                            <div class="pay-btn selected" id="m-btn-cash" onclick="setPaymentMethod('cash')">💵 Cash</div>
+                            <div class="pay-btn" id="m-btn-mpesa" onclick="setPaymentMethod('mpesa')">📱 M-Pesa</div>
+                            <div class="pay-btn" id="m-btn-manual" style="display:none;" onclick="setPaymentMethod('manual')">✍️ Manual</div>
+                            <div class="pay-btn" id="m-btn-split" onclick="setPaymentMethod('split')">✂️ Split</div>
+                        </div>
+                        <div class="payment-input-box" id="m-mpesa-box">
+                            <div class="input-group">
+                                <label>Phone (07XX/01XX)</label>
+                                <input type="tel" class="pay-input" id="m-pos-phone" placeholder="0712345678" maxlength="10" autocomplete="off" oninput="enforceNumeric(this)">
+                                <div class="error-text" id="err-mpesa-phone">Valid 10-digit phone required</div>
+                            </div>
+                        </div>
+                        <div class="payment-input-box" id="m-manual-box">
+                            <div class="input-group">
+                                <label>M-Pesa Transaction ID</label>
+                                <input type="text" class="pay-input" id="m-manual-txn" placeholder="e.g. SJX89K2L1M" autocomplete="off">
+                            </div>
+                            <div class="input-group">
+                                <label>Amount Received (KES)</label>
+                                <input type="number" class="pay-input" id="m-manual-amount" placeholder="0" step="1" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
+                                <div class="error-text" id="err-manual-amount">Amount must be at least the total.</div>
+                            </div>
+                        </div>
+                        <div class="payment-input-box" id="m-split-box">
+                            <div class="input-group">
+                                <label>Cash (KES)</label>
+                                <input type="number" class="pay-input" id="m-split-cash" oninput="calcSplitBalance()" placeholder="0">
+                            </div>
+                            <div class="input-group">
+                                <label>M-Pesa (Auto)</label>
+                                <input type="number" class="pay-input" id="m-split-mpesa" readonly style="background:#e2e8f0;">
+                            </div>
+                            <div class="input-group">
+                                <label>Phone</label>
+                                <input type="tel" class="pay-input" id="m-split-phone" placeholder="0712345678" maxlength="10" autocomplete="off" oninput="enforceNumeric(this)">
+                                <div class="error-text" id="err-split-phone">Valid 10-digit phone required</div>
+                            </div>
+                            <div class="balance-row">
+                                <span>Balance:</span>
+                                <span id="m-balance-display" style="color:var(--ke-red);">KES 0</span>
+                            </div>
+                        </div>
+                        <button class="btn btn-primary" id="m-checkout-btn" onclick="handlePayClick()" disabled>Pay</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= VERIFY MPESA ================= -->
+        <div class="tab-content" id="tab-verify">
+            <div class="page-header"><h2 class="page-title">Verify M-Pesa</h2></div>
+            <div style="background:var(--ke-white); padding:12px; border-radius:10px; border:1px solid var(--border); margin-bottom:16px;">
+                <label style="font-size:11px; font-weight:700; color:var(--text-muted); margin-bottom:4px; display:block;">Paste Safaricom SMS Here</label>
+                <textarea id="rawSmsInput" rows="3" style="width:100%; padding:10px; border:1px solid var(--border); border-radius:8px; font-family:monospace; font-size:12px;" placeholder="e.g. SJX89K2L1M Confirmed. Ksh500.00 sent to MYDUKA TILL..."></textarea>
+                <div style="display:flex; gap:8px; margin-top:8px;">
+                    <button class="btn btn-outline" style="flex:1;" onclick="pasteRawSMS()">📋 Read Clipboard</button>
+                    <button class="btn btn-primary" style="flex:1;" onclick="processRawSMS()">Verify & Log</button>
+                </div>
+            </div>
+            <h3 style="font-size: 12px; font-weight: 800; margin-bottom: 8px;">Pending Verifications</h3>
+            <div class="card-list" id="verify-list"></div>
+        </div>
+
+        <!-- ================= INVENTORY ================= -->
+        <div class="tab-content" id="tab-inventory">
+            <div class="page-header">
+                <h2 class="page-title">Inventory</h2>
+                <div style="display:flex; gap:6px; flex-wrap: wrap;">
+                    <input type="text" class="search-bar" id="invSearchInput" placeholder="Search..." onkeyup="filterInventory(this.value)" style="width:140px; padding:6px; margin-bottom:0;">
+                    <button class="btn btn-primary btn-sm" onclick="openProductModal()">+ Add</button>
+                    <button class="btn btn-outline btn-sm" onclick="exportProductsCSV()">📥 Export</button>
+                    <button class="btn btn-outline btn-sm" onclick="importProductsCSV()">📤 Import</button>
+                </div>
+            </div>
+            <div class="inv-summary" id="admin-inventory-summary" style="display:none;">
+                <div class="inv-stat"><div class="lbl">Total SKUs</div><div class="val" id="inv-total-skus">0</div></div>
+                <div class="inv-stat"><div class="lbl">Retail Value</div><div class="val" id="inv-total-retail">KES 0</div></div>
+                <div class="inv-stat"><div class="lbl">Cost Value</div><div class="val" id="inv-total-cost">KES 0</div></div>
+                <div class="inv-stat"><div class="lbl">Potential Profit</div><div class="val red" id="inv-total-profit">KES 0</div></div>
+            </div>
+            <div class="report-container">
+                <div class="table-scroll" id="inventory-scroll">
+                    <table class="excel-table">
+                        <thead>
+                            <tr>
+                                <th>PRODUCT</th><th>BARCODE</th><th class="text-right">COST</th><th class="text-right">PRICE</th>
+                                <th class="text-right">MARGIN</th><th class="text-center">STOCK</th><th>STATUS</th><th>ACTIONS</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inventory-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= SALES LEDGER (REPORTS) ================= -->
+        <div class="tab-content" id="tab-reports">
+            <div class="page-header">
+                <h2 class="page-title">Sales Ledger</h2>
+                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                    <span style="font-size:11px; font-weight:700;">From:</span>
+                    <input type="date" id="reportDateFrom" onchange="renderReports()" style="padding:6px; border-radius:8px; border:1px solid var(--border);">
+                    <span style="font-size:11px; font-weight:700;">To:</span>
+                    <input type="date" id="reportDateTo" onchange="renderReports()" style="padding:6px; border-radius:8px; border:1px solid var(--border);">
+                    <input type="text" id="reportUserFilter" placeholder="Cashier..." onkeyup="renderReports()" style="padding:6px; border-radius:8px; border:1px solid var(--border); width:110px;">
+                    <button class="btn btn-outline btn-sm" onclick="exportSalesCSV()">📥 Export</button>
+<button class="btn btn-danger btn-sm" onclick="forceCleanSales()">🚨 Force Reset Sales</button>                    
+<button class="btn btn-primary btn-sm" onclick="importSalesCSV()">📤 Import Sales</button>
+<button class="btn btn-outline btn-sm" style="border-color:var(--ke-red); color:var(--ke-red);" onclick="repairSalesData()">🛠️ Cleanup Data</button>                    
+<button class="btn btn-outline btn-sm" onclick="printSalesReport()">🖨️ Print Preview</button>
+                </div>
+            </div>
+            <div class="perf-grid" id="perf-matrix">
+                <div class="perf-card"><div class="perf-label">Total Sales</div><div class="perf-value" id="perf-total-sales">KES 0</div></div>
+                <div class="perf-card"><div class="perf-label">Transactions</div><div class="perf-value" id="perf-txn-count">0</div></div>
+                <div class="perf-card"><div class="perf-label">Gross Profit</div><div class="perf-value" id="perf-profit">KES 0</div></div>
+                <div class="perf-card"><div class="perf-label">Avg. Basket</div><div class="perf-value" id="perf-avg-basket">KES 0</div></div>
+            </div>
+            <div class="bar-chart" id="sales-chart"></div>
+            <div class="filter-bar">
+                <div class="filter-btn active" onclick="filterReport('all', this)">All</div>
+                <div class="filter-btn" onclick="filterReport('cash', this)">Cash</div>
+                <div class="filter-btn" onclick="filterReport('mpesa', this)">M-Pesa</div>
+                <div class="filter-btn" onclick="filterReport('split', this)">Split</div>
+            </div>
+            <div class="report-container">
+                <div class="table-scroll">
+                    <table class="excel-table">
+                        <thead>
+                            <tr>
+                                <th>NAME</th><th>PHONE NUMBER</th><th>TRANSACTION ID</th><th>DATE / TIME</th>
+                                <th>AMOUNT</th><th>METHOD</th><th>USER (Cashier)</th><th>ACTION</th>
+                            </tr>
+                        </thead>
+                        <tbody id="report-tbody"></tbody>
+                    </table>
+                </div>
+                <div class="report-totals" id="report-totals">
+                    <div>Total: <span id="report-total-amount">KES 0</span></div>
+                    <div>Cash: <span id="report-total-cash">KES 0</span></div>
+                    <div>M-Pesa: <span id="report-total-mpesa">KES 0</span></div>
+                    <div>Count: <span id="report-total-count">0</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= SUPPLIERS ================= -->
+        <div class="tab-content" id="tab-suppliers">
+            <div class="page-header">
+                <h2 class="page-title">Suppliers & Invoices</h2>
+                <div style="display:flex; gap:6px; flex-wrap: wrap;">
+                    <input type="text" class="search-bar" placeholder="Search supplier..." onkeyup="filterSuppliers(this.value)" style="width:140px; padding:6px; margin-bottom:0;">
+                    <button class="btn btn-primary btn-sm" onclick="openSupplierModal()">+ Add</button>
+                    <button class="btn btn-outline btn-sm" onclick="exportSuppliersCSV()">📥 Export</button>
+                </div>
+            </div>
+            <div class="report-container" style="margin-bottom:10px;">
+                <div class="table-scroll">
+                    <table class="excel-table">
+                        <thead><tr><th>SUPPLIER</th><th>PHONE</th><th>PIN.NO</th><th>EMAIL</th><th>DEBT BALANCE</th><th>ACTIONS</th></tr></thead>
+                        <tbody id="suppliers-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+            <button class="btn btn-outline" onclick="switchTab('invoice-entry')">Post New Invoice</button>
+        </div>
+
+        <!-- ================= INVOICE ENTRY ================= -->
+        <div class="tab-content" id="tab-invoice-entry">
+            <div class="page-header"><h2 class="page-title">Post Purchase Invoice</h2><button class="btn btn-outline btn-sm" onclick="switchTab('suppliers')">Cancel</button></div>
+            <div style="background:white; padding:20px; border-radius:10px; border:1px solid var(--border);">
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:20px; margin-bottom:20px;">
+                    <div><label style="font-size:11px; font-weight:700; color:var(--text-muted);">Select Supplier</label><select id="inv-supplier" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--border);"></select></div>
+                    <div><label style="font-size:11px; font-weight:700; color:var(--text-muted);">Invoice Number</label><input type="text" id="inv-number" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--border);"></div>
+                </div>
+                <table class="excel-table" style="width:100%; margin-bottom:20px;">
+                    <thead><tr><th>Product</th><th>Unit Cost</th><th>Qty</th><th>Total</th><th>Action</th></tr></thead>
+                    <tbody id="invoice-rows-body"></tbody>
+                </table>
+                <button class="btn btn-outline" onclick="addInvoiceRow()">+ Add Product Row</button>
+                <div style="margin-top:20px; border-top:1px solid var(--border); padding-top:20px; display:flex; justify-content:space-between; align-items:center;">
+                    <div style="font-size:18px; font-weight:800;">Total: KES <span id="invoice-grand-total">0</span></div>
+                    <button class="btn btn-primary" style="width:auto; padding:12px 30px;" onclick="postInvoice()">Save & Post Invoice</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= CUSTOMERS ================= -->
+        <div class="tab-content" id="tab-customers">
+            <div class="page-header">
+                <h2 class="page-title">Customers & Loyalty</h2>
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap: wrap;">
+                    <label class="toggle-switch"><input type="checkbox" id="loyaltyToggle" onchange="toggleLoyalty()"><span class="slider"></span></label>
+                    <span style="font-size:12px; font-weight:700;">Active</span>
+                    <button class="btn btn-primary btn-sm" onclick="openModal('customerModal')">+ Add</button>
+                    <button class="btn btn-outline btn-sm" onclick="exportCustomersCSV()">📥 Export</button>
+                </div>
+            </div>
+            <input type="text" class="search-bar" placeholder="Search customer..." onkeyup="filterCustomers(this.value)">
+            <div class="report-container">
+                <div class="table-scroll">
+                    <table class="excel-table"><thead><tr><th>NAME</th><th>ID NO</th><th>PHONE</th><th>POINTS</th></tr></thead><tbody id="customers-tbody"></tbody></table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= END OF DAY ================= -->
+        <div class="tab-content" id="tab-eod">
+            <div class="page-header"><h2 class="page-title">End of Day (Z-Report)</h2></div>
+            <div style="background:white; padding:16px; border-radius:10px; border:1px solid var(--border); margin-bottom:12px;">
+                <label style="font-size:12px; font-weight:700;">Enter Cash on Hand (Physical Count):</label>
+                <input type="number" id="eod-cash-input" class="pay-input" placeholder="e.g. 5000" oninput="calculateEODVariance()" style="font-size:16px; padding:10px; margin-top:8px;">
+                <div id="eod-variance-display" style="margin-top:10px; font-weight:800; font-size:14px; display:none;"></div>
+                <div class="eod-save-row">
+                    <button class="btn btn-primary btn-sm" onclick="saveEODRecord()">💾 Save Z-Report</button>
+                    <button class="btn btn-outline btn-sm" onclick="printEOD()">🖨️ Print Preview</button>
+                </div>
+            </div>
+            <div class="report-container" style="margin-bottom:12px;">
+                <div class="table-scroll">
+                    <table class="excel-table">
+                        <thead><tr><th>REPORT METRIC</th><th>VALUE (KES)</th></tr></thead>
+                        <tbody>
+                            <tr><td>System Total Sales</td><td class="text-right" id="eod-total">0</td></tr>
+                            <tr><td>System Total Cash</td><td class="text-right" id="eod-cash">0</td></tr>
+                            <tr><td>System Total M-Pesa</td><td class="text-right" id="eod-mpesa">0</td></tr>
+                            <tr><td>Gross Profit</td><td class="text-right text-green" id="eod-profit">0</td></tr>
+                            <tr><td>Transactions</td><td class="text-right" id="eod-count">0</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
+                <h3 style="font-size: 12px; font-weight: 800;">Saved Z-Reports</h3>
+                <div style="display:flex; gap:6px; align-items:center;">
+                    <span style="font-size:11px; font-weight:700;">From:</span>
+                    <input type="date" id="eod-history-from" onchange="renderEODHistory()" style="padding:6px; border-radius:8px; border:1px solid var(--border);">
+                    <span style="font-size:11px; font-weight:700;">To:</span>
+                    <input type="date" id="eod-history-to" onchange="renderEODHistory()" style="padding:6px; border-radius:8px; border:1px solid var(--border);">
+                </div>
+            </div>
+            <div class="report-container" style="max-height:240px;">
+                <div class="table-scroll">
+                    <table class="excel-table">
+                        <thead><tr><th>DATE</th><th>USER</th><th>TOTAL</th><th>CASH</th><th>MPESA</th><th>VARIANCE</th><th>ACTION</th></tr></thead>
+                        <tbody id="eod-history-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= SETTINGS ================= -->
+        <div class="tab-content" id="tab-settings">
+            <div class="page-header"><h2 class="page-title">Settings</h2></div>
+            <div style="background:white; padding:20px; border-radius:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:10px; margin-bottom:10px;">
+                    <div><div style="font-weight:800;">Enable Tax (16% VAT)</div><div style="font-size:12px; color:var(--text-muted);">Prices will be treated as Tax Inclusive</div></div>
+                    <label class="toggle-switch"><input type="checkbox" id="taxToggle" onchange="toggleTax()"><span class="slider"></span></label>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:10px; margin-bottom:10px;">
+                    <div><div style="font-weight:800;">Enable Auto M-Pesa (STK/Capture)</div><div style="font-size:12px; color:var(--text-muted);">Allows automatic M-Pesa simulation on checkout</div></div>
+                    <label class="toggle-switch"><input type="checkbox" id="autoMpesaToggle" onchange="toggleAutoMpesa()"><span class="slider"></span></label>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:10px; margin-bottom:10px;">
+                    <div><div style="font-weight:800;">Enable Manual M-Pesa Mode</div><div style="font-size:12px; color:var(--text-muted);">Allows cashiers to input Transaction IDs manually</div></div>
+                    <label class="toggle-switch"><input type="checkbox" id="manualMpesaToggle" onchange="toggleManualMpesa()"><span class="slider"></span></label>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:10px; margin-bottom:10px;">
+                    <div><div style="font-weight:800;">Allow Out-of-Stock Sales</div><div style="font-size:12px; color:var(--text-muted);">Permit selling products even when stock reaches zero</div></div>
+                    <label class="toggle-switch"><input type="checkbox" id="allowOOS" onchange="toggleOOS()"><span class="slider"></span></label>
+                </div>
+                <div style="display:flex; justify-content:space-between;">
+                    <div style="font-weight:800;">System Version</div><div style="font-size:12px;">v2.1.0</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= AI ================= -->
+        <div class="tab-content" id="tab-ai">
+            <div class="page-header"><h2 class="page-title">MyDuka POS AI</h2></div>
+            <div class="ai-chat">
+                <div class="ai-messages" id="aiMessages">
+                    <div class="msg msg-ai">Jambo! I am your AI assistant. I can analyze sales, suggest restocking, or tell you your top-selling items.</div>
+                </div>
+                <div class="ai-input-area">
+                    <input type="text" class="ai-input" id="aiInput" placeholder="Ask AI..." onkeypress="handleAIEnter(event)">
+                    <button class="btn btn-primary" style="width:auto; padding:0 16px;" onclick="sendAIMessage()">➤</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= SYSTEM ADMIN ================= -->
+        <div class="tab-content" id="tab-superadmin">
+            <div class="page-header"><h2 class="page-title">System Admin</h2></div>
+            <div style="display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap;">
+                <button class="btn btn-primary btn-sm" onclick="openUserModal()">+ Create User</button>
+                <button class="btn btn-outline btn-sm" onclick="exportUsersCSV()">📥 Export Users</button>
+                <button class="btn btn-primary btn-sm" style="background:var(--ke-yellow);" onclick="openChangePasswordModal()">🔑 Change My Password</button>
+                <button class="btn btn-primary btn-sm" style="background:var(--ke-red);" onclick="openModal('stockAdjustModal')">Adjust Stock</button>
+                <button class="btn btn-primary btn-sm" style="background:#64748b;" onclick="copyMachineId('systemMachineId')">📋 Copy Machine ID</button>
+                <span id="systemMachineId" style="display:none;">Loading...</span>
+
+                <!-- OWNER-ONLY CONTROLS -->
+                <button class="btn btn-primary btn-sm owner-only" style="background:#10b981; display:none;" onclick="downloadBackup()">💾 Backup Data</button>
+                <button class="btn btn-primary btn-sm owner-only" style="background:#0ea5e9; display:none;" onclick="restoreBackup()">📤 Restore Backup</button>
+                <button class="btn btn-primary btn-sm owner-only" style="background:#f59e0b; display:none;" onclick="triggerUpdate()">⬇️ Check for Updates</button>
+                <button class="btn btn-primary btn-sm owner-only" style="background:#6366f1; display:none;" onclick="openLicenseManager()">📋 License Manager</button>
+                <button class="btn btn-primary btn-sm owner-only" style="background:red; display:none;" onclick="confirmResetSystem()" id="resetSystemBtn">🔄 Reset System</button>
+            </div>
+            <div class="report-container">
+                <div class="table-scroll">
+                    <table class="excel-table">
+                        <thead><tr><th>NAME</th><th>USERNAME</th><th>ROLE</th><th>ACTIONS</th></tr></thead>
+                        <tbody id="users-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div class="app-footer">&copy; 2026 Amrakzos Hybrid Systems Co. | 0143831387 | MyDuka POS v2.1.0</div>
+
+    <!-- ===================== MODALS ===================== -->
+    <div class="modal-overlay" id="cashModal">
+        <div class="modal" style="text-align:center;">
+            <h2 style="font-size:18px; margin-bottom:8px; font-weight:800;">Cash Payment</h2>
+            <p style="font-size:14px; color:var(--text-muted); margin-bottom:16px;">Total Due: <b id="cash-modal-total">KES 0</b></p>
+            <div class="modal-form">
+                <label>Amount Tendered (KES)</label>
+                <input type="number" id="cash-tendered" class="pay-input" style="font-size:20px; text-align:center; padding:14px;" placeholder="0" oninput="calcChange()">
+                <div class="error-text" id="err-cash-tendered">Insufficient amount. Must be equal or greater than total.</div>
+            </div>
+            <div id="change-display-box" style="display:none;">
+                <p style="font-size:14px; color:var(--text-muted); margin-bottom:4px;">Change to Issue:</p>
+                <div class="change-display" id="cash-change">KES 0</div>
+            </div>
+            <div style="display:flex; gap:10px; margin-top:16px;">
+                <button class="btn btn-outline" onclick="closeModal('cashModal')">Cancel</button>
+                <button class="btn btn-primary" id="complete-cash-btn" onclick="completeCashSale()" disabled>Complete Sale</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="processingModal">
+        <div class="modal" style="text-align:center;">
+            <div class="spinner"></div>
+            <h2 style="font-size:16px; margin-bottom:4px;" id="proc-title">Processing...</h2>
+            <p style="font-size:12px; color:var(--text-muted);" id="proc-msg">Please wait.</p>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="successModal">
+        <div class="modal" style="text-align:center;">
+            <div style="font-size: 48px; margin-bottom: 12px;">✅</div>
+            <h2 style="font-size:18px; margin-bottom:6px; font-weight:800; color:var(--ke-green);" id="success-title">Completed</h2>
+            <p style="font-size:13px; color:var(--text-muted); margin-bottom:20px;" id="success-msg">Details...</p>
+            <button class="btn btn-outline" style="margin-bottom:8px;" onclick="triggerPrint()">🖨️ Print Receipt</button>
+            <button class="btn btn-primary" onclick="closeModal('successModal')">Done</button>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="productModal">
+        <div class="modal modal-form">
+            <h2 style="margin-bottom:16px; font-size:16px;">Add / Edit Product</h2>
+            <input type="hidden" id="edit-prod-id">
+            <label>Barcode</label><input type="text" id="m-new-prod-barcode" placeholder="e.g. 123456">
+            <label>Product Name</label><input type="text" id="m-new-prod-name" placeholder="e.g. Pembe Maize Flour 2kg" oninput="this.value = this.value.replace(/[^a-zA-Z0-9\s\.\-]/g, '')">
+            <label>Cost Price (KES)</label><input type="number" id="m-new-prod-cost" placeholder="e.g. 150">
+            <label>Selling Price (KES)</label><input type="number" id="m-new-prod-price" placeholder="e.g. 180">
+            <p id="price-error" style="color:var(--ke-red); font-size:11px; font-weight:bold; display:none; margin-bottom:10px;">Selling price cannot be lower than Cost price!</p>
+            <label>Initial Stock</label><input type="number" id="m-new-prod-stock" placeholder="e.g. 20">
+            <label>Expiry Date</label><input type="date" id="m-new-prod-expiry">
+            <div style="display:flex; gap:10px; margin-top:8px;">
+                <button class="btn btn-primary" style="flex:1;" onclick="saveProduct()">Save</button>
+                <button class="btn btn-outline" style="flex:1;" onclick="closeModal('productModal')">Cancel</button>
+            </div>
+        </div>
+    </div>
     
-    if (!isNative) return;
-
-    // Override localStorage with Capacitor Preferences for persistence
-    const { Preferences } = window.Capacitor.Plugins;
+    <div class="modal-overlay" id="customerModal">
+        <div class="modal modal-form">
+            <h2 style="margin-bottom:16px; font-size:16px;">Add Customer</h2>
+            <label>First Name</label><input type="text" id="m-new-cust-fname" placeholder="e.g. John" oninput="this.value = this.value.replace(/[^a-zA-Z\s]/g, '')">
+            <label>Last Name</label><input type="text" id="m-new-cust-lname" placeholder="e.g. Kamau" oninput="this.value = this.value.replace(/[^a-zA-Z\s]/g, '')">
+            <label>ID Number</label><input type="text" id="m-new-cust-idno" placeholder="e.g. 12345678" oninput="enforceNumeric(this)">
+            <label>Phone Number (07XX)</label><input type="tel" id="m-new-cust-phone" placeholder="0712345678" maxlength="10" oninput="enforceNumeric(this)">
+            <label>Location</label><input type="text" id="m-new-cust-location" placeholder="e.g. Nairobi">
+            <div style="display:flex; gap:10px; margin-top:8px;">
+                <button class="btn btn-primary" style="flex:1;" onclick="saveCustomer()">Save</button>
+                <button class="btn btn-outline" style="flex:1;" onclick="closeModal('customerModal')">Cancel</button>
+            </div>
+        </div>
+    </div>
     
-    // Backup original localStorage
-    const nativeStorage = {
-        async get(key) {
-            const { value } = await Preferences.get({ key });
-            return value;
-        },
-        async set(key, value) {
-            await Preferences.set({ key, value });
-        },
-        async remove(key) {
-            await Preferences.remove({ key });
-        }
-    };
+    <div class="modal-overlay" id="supplierModal">
+        <div class="modal modal-form">
+            <h2 style="margin-bottom:16px; font-size:16px;" id="supplier-modal-title">Add Supplier</h2>
+            <input type="hidden" id="edit-sup-id">
+            <label>Supplier Name</label><input type="text" id="m-new-sup-name" oninput="this.value = this.value.replace(/[^a-zA-Z0-9\s\.\-]/g, '')">
+            <label>Phone (07XX)</label><input type="tel" id="m-new-sup-phone" maxlength="10" oninput="enforceNumeric(this)">
+            <label>PIN.NO</label><input type="text" id="m-new-sup-pin">
+            <label>Email</label><input type="email" id="m-new-sup-email" placeholder="e.g. info@supplier.com">
+            <p id="email-error" style="color:var(--ke-red); font-size:11px; font-weight:bold; display:none; margin-bottom:10px;">Please enter a valid email address.</p>
+            <div style="display:flex; gap:10px; margin-top:8px;">
+                <button class="btn btn-primary" style="flex:1;" onclick="saveSupplier()">Save</button>
+                <button class="btn btn-outline" style="flex:1;" onclick="closeModal('supplierModal')">Cancel</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="modal-overlay" id="stockAdjustModal">
+        <div class="modal modal-form">
+            <h2 style="margin-bottom:16px; font-size:16px;">Stock Adjustment</h2>
+            <label>Select Product</label><select id="adjust-product"></select>
+            <label>Physical Count (Actual Qty)</label><input type="number" id="adjust-qty" placeholder="e.g. 15">
+            <div style="display:flex; gap:10px; margin-top:8px;">
+                <button class="btn btn-primary" style="flex:1;" onclick="submitStockAdjustment()">Adjust</button>
+                <button class="btn btn-outline" style="flex:1;" onclick="closeModal('stockAdjustModal')">Cancel</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="modal-overlay" id="userModal">
+        <div class="modal modal-form">
+            <h2 style="margin-bottom:16px; font-size:16px;" id="user-modal-title">Create / Edit User</h2>
+            <input type="hidden" id="edit-user-id">
+            <label>Full Name</label><input type="text" id="m-new-user-name" placeholder="e.g. Jane Doe">
+            <label>Username</label><input type="text" id="m-new-user-username" placeholder="e.g. janedoe" autocomplete="off">
+            <label>Password (Leave blank to keep current)</label><input type="text" id="m-new-user-pass" placeholder="Set a secure password">
+            <label>Role Type</label>
+            <select id="m-new-user-role" onchange="togglePermissionGrid()">
+                <option value="cashier">Cashier</option>
+                <option value="admin">Admin</option>
+                <option value="custom">Custom Access...</option>
+            </select>
+            <div id="custom-permissions-box" style="display:none;">
+                <label style="margin-top:10px; margin-bottom:6px; display:block; color:var(--ke-green);">Assign Specific Access:</label>
+                <div class="perm-grid">
+                    <label class="perm-item"><input type="checkbox" id="perm-pos" checked disabled> POS (Sell)</label>
+                    <label class="perm-item"><input type="checkbox" id="perm-inventory"> Inventory</label>
+                    <label class="perm-item"><input type="checkbox" id="perm-reports"> Sales Ledger</label>
+                    <label class="perm-item"><input type="checkbox" id="perm-suppliers"> Suppliers</label>
+                    <label class="perm-item"><input type="checkbox" id="perm-customers"> Customers</label>
+                    <label class="perm-item"><input type="checkbox" id="perm-eod"> End of Day</label>
+                    <label class="perm-item"><input type="checkbox" id="perm-settings"> Settings</label>
+                </div>
+            </div>
+            <div style="display:flex; gap:10px; margin-top:8px;">
+                <button class="btn btn-primary" style="flex:1;" onclick="saveNewUser()">Save User</button>
+                <button class="btn btn-outline" style="flex:1;" onclick="closeModal('userModal')">Cancel</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="modal-overlay" id="changePasswordModal">
+        <div class="modal modal-form">
+            <h2 style="margin-bottom:16px; font-size:16px;">Change My Password</h2>
+            <label>New Password</label>
+            <input type="password" id="m-new-password" placeholder="Enter new password">
+            <div style="display:flex; gap:10px; margin-top:8px;">
+                <button class="btn btn-primary" style="flex:1;" onclick="saveNewPassword()">Update</button>
+                <button class="btn btn-outline" style="flex:1;" onclick="closeModal('changePasswordModal')">Cancel</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="modal-overlay" id="licenseManagerModal">
+        <div class="modal modal-form">
+            <h2 style="margin-bottom:16px; font-size:16px;">📋 License Manager</h2>
+            <p style="font-size:11px; color:var(--text-muted); margin-bottom:10px;">
+                Manage licenses granted for this system. Changing status affects the current machine.
+            </p>
+            <div style="margin-bottom:20px;">
+                <label>Status</label>
+                <select id="license-action">
+                    <option value="renew">Renew / Extend</option>
+                    <option value="revoke">Revoke License</option>
+                </select>
+            </div>
+            <label>New Expiry Date (for Renew/Extend)</label>
+            <input type="date" id="license-expiry-input">
+            <div style="display:flex; gap:10px; margin-top:8px;">
+                <button class="btn btn-primary" style="flex:1;" onclick="applyLicenseAction()">Apply</button>
+                <button class="btn btn-outline" style="flex:1;" onclick="closeModal('licenseManagerModal')">Cancel</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="modal-overlay" id="confirmModal" style="z-index:10001;">
+        <div class="modal" style="text-align:center; border-top-color:var(--ke-yellow);">
+            <h2 style="font-size:18px; margin-bottom:10px; font-weight:800;" id="confirm-title">Confirm Action</h2>
+            <p style="font-size:14px; color:var(--text-dark); margin-bottom:20px;" id="confirm-msg">Are you sure?</p>
+            <div style="display:flex; gap:10px;">
+                <button class="btn btn-outline" onclick="closeModal('confirmModal')">Cancel</button>
+                <button class="btn btn-primary" id="confirm-btn-yes">Yes, Proceed</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="modal-overlay" id="promptModal" style="z-index:10001;">
+        <div class="modal" style="text-align:center; border-top-color:var(--ke-green);">
+            <h2 style="font-size:18px; margin-bottom:10px; font-weight:800;" id="prompt-title">Input Required</h2>
+            <p style="font-size:14px; color:var(--text-dark); margin-bottom:20px;" id="prompt-msg">Please enter the value:</p>
+            <input type="text" id="prompt-input" class="pay-input" style="font-size:16px; padding:12px; margin-bottom:20px; text-align:center;">
+            <div style="display:flex; gap:10px;">
+                <button class="btn btn-outline" onclick="closeModal('promptModal')">Cancel</button>
+                <button class="btn btn-primary" id="prompt-btn-ok">Confirm</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="modal-overlay" id="backupFormatModal" style="z-index:10002;">
+        <div class="modal modal-form" style="text-align:center;">
+            <h2 style="margin-bottom:12px; font-size:16px;">💾 Backup Data</h2>
+            <p style="font-size:12px; color:var(--text-muted); margin-bottom:16px;">Choose a format to download your backup.</p>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+                <button class="btn btn-primary" onclick="executeBackup('csv')">📄 CSV Backup</button>
+                <button class="btn btn-primary" style="background:#22c55e;" onclick="executeBackup('xlsx')">📊 Excel Backup (.xlsx)</button>
+                <button class="btn btn-primary" style="background:#ef4444;" onclick="executeBackup('pdf')">📕 PDF Backup</button>
+                <button class="btn btn-outline" style="margin-top:10px;" onclick="closeModal('backupFormatModal')">Cancel</button>
+            </div>
+        </div>
+    </div>
 
-    // Sync localStorage writes to native storage for persistence across app updates
-    const originalSetItem = localStorage.setItem.bind(localStorage);
-    localStorage.setItem = function(key, value) {
-        originalSetItem(key, value);
-        if (key === 'myduka_v21' || key === 'myduka_cart_v21' || key === 'myduka_machine_id') {
-            nativeStorage.set(key, value).catch(() => {});
-        }
-    };
+    <input type="file" id="importProductsFile" accept=".csv" style="display:none" onchange="handleProductsImport(event)">
+    <input type="file" id="importSalesFile" accept=".csv" style="display:none" onchange="handleSalesImport(event)">
 
-    // Override clipboard
-    window.copyMachineId = async function(elementId) {
-        const text = document.getElementById(elementId).innerText;
-        try {
-            await window.Capacitor.Plugins.Clipboard.write({ string: text });
-            showToast("Machine ID copied!");
-        } catch(e) {
-            showToast("Copy failed", "error");
-        }
-    };
+    <div class="modal-overlay" id="restoreFormatModal" style="z-index:10002;">
+        <div class="modal modal-form">
+            <h2 style="margin-bottom:8px; font-size:16px;">📤 Restore Backup</h2>
+            <p style="font-size:12px; color:var(--text-muted); margin-bottom:12px;">
+                Choose the format of the backup file you want to restore. The current data will be <b>replaced</b> after confirmation.
+            </p>
+            <div style="display:flex; flex-direction:column; gap:8px;">
+                <button class="btn btn-primary" onclick="pickRestoreFile('csv')">📄 CSV Backup (.csv)</button>
+                <button class="btn btn-primary" style="background:#22c55e;" onclick="pickRestoreFile('xlsx')">📊 Excel Backup (.xlsx)</button>
+                <button class="btn btn-primary" style="background:#ef4444;" onclick="pickRestoreFile('pdf')">📕 PDF Backup (.pdf)</button>
+            </div>
+            <p style="font-size:10px; color:var(--text-muted); margin-top:12px;">
+                <b>Note on PDF:</b> Only PDFs generated by MyDuka POS "Backup Data" are supported.
+            </p>
+            <div style="display:flex; gap:10px; margin-top:16px;">
+                <button class="btn btn-outline" style="flex:1;" onclick="closeModal('restoreFormatModal')">Cancel</button>
+            </div>
+        </div>
+    </div>
+    <input type="file" id="restoreCsvFile"  accept=".csv"      style="display:none" onchange="handleRestoreFile(event, 'csv')">
+    <input type="file" id="restoreXlsxFile" accept=".xlsx,.xls" style="display:none" onchange="handleRestoreFile(event, 'xlsx')">
+    <input type="file" id="restorePdfFile"  accept=".pdf"      style="display:none" onchange="handleRestoreFile(event, 'pdf')">
 
-    // Override print for Android
-    window.triggerPrint = function() {
-        const receiptHTML = document.getElementById('receiptPrintArea').innerHTML;
-        // Use Android print service
-        if (window.Capacitor.Plugins.Printer) {
-            window.Capacitor.Plugins.Printer.print(receiptHTML);
-        } else {
-            // Fallback: use share
-            window.Capacitor.Plugins.Share.share({
-                title: 'Receipt',
-                text: document.getElementById('receiptPrintArea').innerText
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" crossorigin="anonymous"></script>
+
+    <script>
+        // ================= DATA & PERSISTENCE =================
+        function generateMachineId() {
+            let id = localStorage.getItem('myduka_machine_id');
+            if(!id) { id = 'MCH-' + Math.random().toString(36).substring(2, 8).toUpperCase(); localStorage.setItem('myduka_machine_id', id); }
+            return id;
+        }
+
+        const DEFAULT_STATE = {
+            users: [{ id: 1, name: "Super Admin (Owner)", username: "owner", pass: "admin123", role: "superadmin" }],
+            products: [], sales: [], mpesaPool: [], customers: [], suppliers: [], invoices: [],
+            eodRecords: [],
+            settings: { taxEnabled: false, loyaltyEnabled: false, taxRate: 16, manualMpesaEnabled: false, allowOOS: false, autoMpesaEnabled: true },
+            license: { active: false, expiry: null, plan: null, machineId: generateMachineId(), businessName: "MyDuka POS" }
+        };
+
+        let savedState = JSON.parse(localStorage.getItem('myduka_v21'));
+        let state = (savedState && savedState.products) ? savedState : JSON.parse(JSON.stringify(DEFAULT_STATE));
+
+        if (!state.eodRecords) state.eodRecords = [];
+        if (!state.settings) state.settings = { taxEnabled: false, loyaltyEnabled: false, taxRate: 16, manualMpesaEnabled: false, allowOOS: false, autoMpesaEnabled: true };
+        if (state.settings.manualMpesaEnabled === undefined) state.settings.manualMpesaEnabled = false;
+        if (state.settings.allowOOS === undefined) state.settings.allowOOS = false;
+        if (state.settings.autoMpesaEnabled === undefined) state.settings.autoMpesaEnabled = true;
+        if (!state.license) state.license = { active: false, expiry: null, plan: null, machineId: generateMachineId(), businessName: "MyDuka POS" };
+        if (!state.license.machineId) state.license.machineId = generateMachineId();
+        if (!state.license.businessName) state.license.businessName = "MyDuka POS";
+
+        state.users.forEach(u => { if (!u.username) u.username = u.email ? u.email.split('@')[0] : "user" + u.id; });
+        if (!Array.isArray(state.sales)) state.sales = [];
+
+        // --- SMART MIGRATOR FOR OLD Z-REPORTS ---
+        // This fixes the "undefined" and raw timestamps from your old app version
+        state.eodRecords.forEach(r => {
+            if (!r.date || r.date.includes('T')) {
+                // Fix old format where 'date' was a full ISO string
+                r.date = r.timestamp ? r.timestamp.slice(0,10) : new Date().toISOString().slice(0,10);
+            }
+            if (!r.user || r.user === 'undefined') r.user = 'owner'; // Fallback for missing user
+            if (r.total === undefined) r.total = 0;
+            if (r.cash === undefined) r.cash = 0;
+            if (r.mpesa === undefined) r.mpesa = 0;
+            if (r.variance === undefined) r.variance = 0;
+        });
+        if (savedState) saveState(); // SAVE the fixed records!
+        // -----------------------------------------
+
+        function saveState() { localStorage.setItem('myduka_v21', JSON.stringify(state)); }
+
+        let cart = (JSON.parse(localStorage.getItem('myduka_cart_v21')) || []).map(item => ({
+            ...item, id: Number(item.id), qty: Number(item.qty), price: Number(item.price)
+        }));
+        let currentUser = null;
+        let currentPaymentMethod = 'cash';
+        let autoSplitVerifiedAmount = 0;
+        let lastSaleDetails = null;
+        let selectedLicense = null;
+        let inventoryFilter = "";
+        let supplierFilter = "";
+        let reportFilter = "all";
+        let selectedLoyaltyCustomer = null;
+        let pendingBackupData = null;
+
+        // ================= OWNER-ONLY HELPER =================
+        function isOwner() {
+            return !!(currentUser && currentUser.role === 'superadmin');
+        }
+
+        function copyMachineId(elementId) {
+            const text = document.getElementById(elementId).innerText;
+            navigator.clipboard.writeText(text).then(() => {
+                showToast("Machine ID copied to clipboard!");
+            }).catch(() => {
+                showToast("Failed to copy. Please copy manually.", "error");
             });
         }
-    };
 
-    // Back button handling
-    window.Capacitor.Plugins.App.addListener('backButton', ({ canGoBack }) => {
-        const sideMenu = document.getElementById('sideMenu');
-        const activeModal = document.querySelector('.modal-overlay[style*="flex"]');
-        
-        if (activeModal) {
-            activeModal.style.display = 'none';
-            return;
-        }
-        if (sideMenu.classList.contains('active')) {
-            toggleMenu();
-            return;
-        }
-        const activeTab = document.querySelector('.tab-content.active');
-        if (activeTab && activeTab.id !== 'tab-pos') {
-            switchTab('pos');
-            return;
-        }
-        if (confirm('Exit MyDuka POS?')) {
-            window.Capacitor.Plugins.App.exitApp();
-        }
-    });
+        // ================= UPDATE SYSTEM =================
+        const GITHUB_REPO = "yourusername/mydukapos"; 
+        const CURRENT_VERSION = "2.1.0";
 
-    console.log('✅ MyDuka POS native bridge loaded');
-})();
-</script>
-<script>
-(function() {
-    const isNative = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
-    
-    if (!isNative) return;
-
-    // Override localStorage with Capacitor Preferences for persistence
-    const { Preferences } = window.Capacitor.Plugins;
-    
-    // Backup original localStorage
-    const nativeStorage = {
-        async get(key) {
-            const { value } = await Preferences.get({ key });
-            return value;
-        },
-        async set(key, value) {
-            await Preferences.set({ key, value });
-        },
-        async remove(key) {
-            await Preferences.remove({ key });
+        async function checkForUpdates() {
+            try {
+                const response = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`);
+                if (!response.ok) return;
+                const data = await response.json();
+                const latestVersion = data.tag_name.replace('v', '');
+                const btn = document.getElementById('updateBtn');
+                if (!btn) return;
+                if (latestVersion !== CURRENT_VERSION) {
+                    btn.style.display = isOwner() ? 'block' : 'none';
+                } else {
+                    btn.style.display = 'none';
+                }
+            } catch (e) {
+                console.log("Update check failed", e);
+            }
         }
-    };
 
-    // Sync localStorage writes to native storage for persistence across app updates
-    const originalSetItem = localStorage.setItem.bind(localStorage);
-    localStorage.setItem = function(key, value) {
-        originalSetItem(key, value);
-        if (key === 'myduka_v21' || key === 'myduka_cart_v21' || key === 'myduka_machine_id') {
-            nativeStorage.set(key, value).catch(() => {});
-        }
-    };
-
-    // Override clipboard
-    window.copyMachineId = async function(elementId) {
-        const text = document.getElementById(elementId).innerText;
-        try {
-            await window.Capacitor.Plugins.Clipboard.write({ string: text });
-            showToast("Machine ID copied!");
-        } catch(e) {
-            showToast("Copy failed", "error");
-        }
-    };
-
-    // Override print for Android
-    window.triggerPrint = function() {
-        const receiptHTML = document.getElementById('receiptPrintArea').innerHTML;
-        // Use Android print service
-        if (window.Capacitor.Plugins.Printer) {
-            window.Capacitor.Plugins.Printer.print(receiptHTML);
-        } else {
-            // Fallback: use share
-            window.Capacitor.Plugins.Share.share({
-                title: 'Receipt',
-                text: document.getElementById('receiptPrintArea').innerText
+        function triggerUpdate() {
+            if (!isOwner()) return showToast("Access denied. Owner only.", "error");
+            showConfirm("System Update", "A new update is available. Would you like to download and install it now?<br><br>Your data (products, sales, customers, suppliers, settings) will be preserved.", () => {
+                window.open(`https://github.com/${GITHUB_REPO}/releases/latest`, '_blank');
+                showToast("Download and run the new installer. Existing data will be preserved.");
             });
         }
-    };
 
-    // Back button handling
-    window.Capacitor.Plugins.App.addListener('backButton', ({ canGoBack }) => {
-        const sideMenu = document.getElementById('sideMenu');
-        const activeModal = document.querySelector('.modal-overlay[style*="flex"]');
-        
-        if (activeModal) {
-            activeModal.style.display = 'none';
-            return;
+        // ================= BACKUP: EXPORT (3 FORMATS) =================
+        function downloadBackup() {
+            if (!isOwner()) return showToast("Access denied. Owner only.", "error");
+            try {
+                pendingBackupData = {
+                    exportedAt: new Date().toISOString(),
+                    appVersion: CURRENT_VERSION,
+                    machineId: (state.license && state.license.machineId) || generateMachineId(),
+                    data: state
+                };
+                openModal('backupFormatModal');
+            } catch (e) {
+                console.error(e);
+                showToast("Backup failed. See console.", "error");
+            }
         }
-        if (sideMenu.classList.contains('active')) {
-            toggleMenu();
-            return;
+
+        function executeBackup(format) {
+            closeModal('backupFormatModal');
+            if (!pendingBackupData) return;
+            if (format === 'csv') exportBackupCsv(pendingBackupData);
+            else if (format === 'xlsx') exportBackupXlsx(pendingBackupData);
+            else if (format === 'pdf') exportBackupPdf(pendingBackupData);
+            pendingBackupData = null;
         }
-        const activeTab = document.querySelector('.tab-content.active');
-        if (activeTab && activeTab.id !== 'tab-pos') {
+
+        function downloadBlob(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+        }
+
+        function exportBackupCsv(backup) {
+            try {
+                const lines = [];
+                lines.push(`# MyDuka POS Backup v${CURRENT_VERSION}`);
+                lines.push(`# ExportedAt: ${backup.exportedAt}`);
+                lines.push(`# MachineId: ${backup.machineId}`);
+                lines.push(`# FormatVersion: 1`);
+                lines.push('');
+                lines.push('=== STATE_JSON ===');
+                lines.push(JSON.stringify(backup.data, null, 2));
+                const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+                const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+                downloadBlob(blob, `myduka-backup-${ts}.csv`);
+                showToast("CSV backup downloaded");
+            } catch (e) {
+                console.error(e);
+                showToast("CSV export failed", "error");
+            }
+        }
+
+        function exportBackupXlsx(backup) {
+            if (typeof XLSX === 'undefined') return showToast("Excel library not loaded (check internet)", "error");
+            try {
+                const wb = XLSX.utils.book_new();
+                const meta = [
+                    ['MyDuka POS Backup'],
+                    ['App Version', CURRENT_VERSION],
+                    ['Exported At', backup.exportedAt],
+                    ['Machine ID', backup.machineId],
+                    ['Format Version', 1]
+                ];
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(meta), 'Info');
+                const dataSheet = XLSX.utils.aoa_to_sheet([['STATE_JSON'], [JSON.stringify(backup.data)]]);
+                XLSX.utils.book_append_sheet(wb, dataSheet, 'Data');
+                const prodRows = [['ID','Barcode','Name','Cost','Price','Stock','Expiry']];
+                state.products.forEach(p => prodRows.push([p.id, p.barcode||'', p.name, p.cost, p.price, p.stock, p.expiry||'']));
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(prodRows), 'Products');
+                const salesRows = [['Receipt','Date','Cashier','Method','Txn','Phone','Total']];
+                state.sales.forEach(s => salesRows.push([s.receipt, s.timestamp, s.cashierName, s.method, s.txn||'', s.phone||'', s.total]));
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(salesRows), 'Sales');
+                const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+                const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+                downloadBlob(new Blob([wbout], { type: 'application/octet-stream' }), `myduka-backup-${ts}.xlsx`);
+                showToast("Excel backup downloaded");
+            } catch (e) {
+                console.error(e);
+                showToast("Excel export failed", "error");
+            }
+        }
+
+        function exportBackupPdf(backup) {
+            if (typeof window.jspdf === 'undefined') return showToast("PDF library not loaded (check internet)", "error");
+            try {
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+                doc.setFontSize(16);
+                doc.text('MyDuka POS - Backup', 40, 50);
+                doc.setFontSize(10);
+                doc.text(`App Version: ${CURRENT_VERSION}`, 40, 70);
+                doc.text(`Exported At: ${backup.exportedAt}`, 40, 85);
+                doc.text(`Machine ID: ${backup.machineId}`, 40, 100);
+                doc.text(`Format Version: 1`, 40, 115);
+                doc.text('This PDF contains a machine-readable backup payload below.', 40, 140);
+                doc.text('Restore via System Admin > Restore Backup > PDF.', 40, 155);
+                doc.setFontSize(8);
+                const payload = JSON.stringify(backup.data);
+                const split = doc.splitTextToSize('===BEGIN_MYDUKA_PAYLOAD===' + payload + '===END_MYDUKA_PAYLOAD===', 515);
+                let y = 175;
+                split.forEach(line => {
+                    if (y > 800) { doc.addPage(); y = 40; }
+                    doc.text(line, 40, y);
+                    y += 9;
+                });
+                const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+                doc.save(`myduka-backup-${ts}.pdf`);
+                showToast("PDF backup downloaded");
+            } catch (e) {
+                console.error(e);
+                showToast("PDF export failed", "error");
+            }
+        }
+
+        // ================= BACKUP: RESTORE (3 FORMATS) =================
+        function restoreBackup() {
+            if (!isOwner()) return showToast("Access denied. Owner only.", "error");
+            openModal('restoreFormatModal');
+        }
+
+        function pickRestoreFile(format) {
+            closeModal('restoreFormatModal');
+            if (format === 'csv')  document.getElementById('restoreCsvFile').click();
+            if (format === 'xlsx') document.getElementById('restoreXlsxFile').click();
+            if (format === 'pdf')  document.getElementById('restorePdfFile').click();
+        }
+
+        function handleRestoreFile(event, format) {
+            const file = event.target.files[0];
+            event.target.value = '';
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                try {
+                    let parsed;
+                    if (format === 'csv') parsed = parseBackupCsv(ev.target.result);
+                    else if (format === 'xlsx') parsed = parseBackupXlsx(ev.target.result);
+                    else if (format === 'pdf') parsed = parseBackupPdf(ev.target.result);
+                    if (!parsed) return;
+                    validateAndApplyRestore(parsed, file.name);
+                } catch (e) {
+                    console.error(e);
+                    showToast("Could not read backup file: " + e.message, "error");
+                }
+            };
+            if (format === 'csv' || format === 'pdf') reader.readAsText(file);
+            else reader.readAsArrayBuffer(file);
+        }
+
+        function parseBackupCsv(text) {
+            const idx = text.indexOf('=== STATE_JSON ===');
+            if (idx === -1) throw new Error("Not a MyDuka CSV backup");
+            const jsonStr = text.slice(idx + '=== STATE_JSON ==='.length).trim();
+            return JSON.parse(jsonStr);
+        }
+
+        function parseBackupXlsx(buffer) {
+            if (typeof XLSX === 'undefined') throw new Error("Excel library not loaded");
+            const wb = XLSX.read(buffer, { type: 'array' });
+            const dataSheet = wb.Sheets['Data'];
+            if (!dataSheet) throw new Error("Missing 'Data' sheet — not a MyDuka Excel backup");
+            const aoa = XLSX.utils.sheet_to_json(dataSheet, { header: 1 });
+            const jsonStr = aoa[1] && aoa[1][0];
+            if (!jsonStr) throw new Error("Empty backup payload");
+            return JSON.parse(jsonStr);
+        }
+
+        function parseBackupPdf(text) {
+            const begin = '===BEGIN_MYDUKA_PAYLOAD===';
+            const end = '===END_MYDUKA_PAYLOAD===';
+            const i = text.indexOf(begin);
+            const j = text.indexOf(end);
+            if (i === -1 || j === -1) throw new Error("Not a MyDuka PDF backup (or PDF binary not supported — use CSV or XLSX)");
+            let payload = text.slice(i + begin.length, j);
+            payload = payload.replace(/\s+/g, '');
+            return JSON.parse(payload);
+        }
+
+        function validateAndApplyRestore(newData, filename) {
+            if (!newData || typeof newData !== 'object') return showToast("Invalid backup file", "error");
+            if (!newData.users || !Array.isArray(newData.users)) return showToast("Backup missing users array", "error");
+            if (!newData.products || !Array.isArray(newData.products)) return showToast("Backup missing products array", "error");
+
+            const counts = {
+                users: (newData.users||[]).length,
+                products: (newData.products||[]).length,
+                sales: (newData.sales||[]).length,
+                customers: (newData.customers||[]).length,
+                suppliers: (newData.suppliers||[]).length
+            };
+
+            const msg = `
+                You are about to restore the backup "<b>${filename}</b>".<br><br>
+                This backup contains:<br>
+                &bull; <b>${counts.users}</b> users<br>
+                &bull; <b>${counts.products}</b> products<br>
+                &bull; <b>${counts.sales}</b> sales<br>
+                &bull; <b>${counts.customers}</b> customers<br>
+                &bull; <b>${counts.suppliers}</b> suppliers<br><br>
+                <b style="color:#BB0000;">All current data will be REPLACED.</b><br>
+                A safety copy of your current data will be downloaded first.<br><br>
+                Enter your password to confirm:
+            `;
+            showPrompt("Confirm Restore", msg, true, (pass) => {
+                if (pass !== currentUser.pass) return showToast("Incorrect password.", "error");
+
+                try {
+                    const safety = { exportedAt: new Date().toISOString(), appVersion: CURRENT_VERSION, machineId: state.license?.machineId, data: state };
+                    const blob = new Blob([JSON.stringify(safety, null, 2)], { type: 'application/json' });
+                    const ts = new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
+                    downloadBlob(blob, `myduka-PRE-RESTORE-${ts}.json`);
+                } catch(e) { console.warn("Pre-restore safety backup failed", e); }
+
+                const currentMachineId = (state.license && state.license.machineId) || generateMachineId();
+                const newMachineId = (newData.license && newData.license.machineId) || null;
+
+                if (newMachineId && newMachineId !== currentMachineId) {
+                    showConfirm("Different Machine", `This backup was created on machine <b>${newMachineId}</b>, but this machine is <b>${currentMachineId}</b>.<br><br>Continue restore? The license will be tied to THIS machine.`, () => {
+                        applyRestore(newData, currentMachineId);
+                    });
+                } else {
+                    applyRestore(newData, currentMachineId);
+                }
+            });
+        }
+
+        function applyRestore(newData, currentMachineId) {
+            if (!newData.eodRecords) newData.eodRecords = [];
+            if (!newData.settings) newData.settings = { taxEnabled: false, loyaltyEnabled: false, taxRate: 16, manualMpesaEnabled: false, allowOOS: false, autoMpesaEnabled: true };
+            if (!newData.license) newData.license = { active: false, expiry: null, plan: null, businessName: "MyDuka POS" };
+
+            newData.license.machineId = currentMachineId;
+            if (state.license && state.license.active) {
+                const curExp = state.license.expiry ? new Date(state.license.expiry) : null;
+                const newExp = newData.license.expiry ? new Date(newData.license.expiry) : null;
+                if (curExp && (!newExp || curExp > newExp)) {
+                    newData.license.active = true;
+                    newData.license.expiry = state.license.expiry;
+                    newData.license.plan = state.license.plan;
+                }
+            }
+
+            state = newData;
+            saveState();
+            cart = [];
+            localStorage.removeItem('myduka_cart_v21');
+            showToast("Backup restored. Reloading...", "success");
+            setTimeout(() => location.reload(), 1500);
+        }
+
+        // ================= NOTIFICATIONS & MODALS =================
+        function showToast(msg, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            toast.innerHTML = `<span>${type==='success'?'✅':type==='error'?'❌':'⚠️'}</span> ${msg}`;
+            container.appendChild(toast);
+            setTimeout(() => { toast.style.animation = 'slideOut 0.3s forwards'; setTimeout(() => toast.remove(), 300); }, 3000);
+        }
+
+        function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+        function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+        function showConfirm(title, msg, onYes) {
+            document.getElementById('confirm-title').innerText = title;
+            document.getElementById('confirm-msg').innerHTML = msg;
+            const btn = document.getElementById('confirm-btn-yes');
+            const newBtn = btn.cloneNode(true);
+            btn.parentNode.replaceChild(newBtn, btn);
+            newBtn.addEventListener('click', () => { closeModal('confirmModal'); onYes(); });
+            openModal('confirmModal');
+        }
+
+        function showPrompt(title, msg, isPassword, onOk) {
+            document.getElementById('prompt-title').innerText = title;
+            document.getElementById('prompt-msg').innerHTML = msg;
+            const input = document.getElementById('prompt-input');
+            input.value = '';
+            input.type = isPassword ? 'password' : 'text';
+            const btn = document.getElementById('prompt-btn-ok');
+            const newBtn = btn.cloneNode(true);
+            btn.parentNode.replaceChild(newBtn, btn);
+            newBtn.addEventListener('click', () => { const val = input.value; closeModal('promptModal'); onOk(val); });
+            openModal('promptModal');
+            setTimeout(() => input.focus(), 100);
+        }
+
+        // ================= AUTH & LICENSING =================
+        function checkLicense() {
+            const lic = state.license;
+            const now = new Date();
+            if (lic.active && (lic.plan === 'lifetime' || new Date(lic.expiry) > now)) {
+                enterApp();
+                showToast(`Welcome back, ${currentUser.name}!`);
+            } else {
+                showLicenseScreen();
+            }
+        }
+
+        function showLicenseScreen() {
+            document.getElementById('loginScreen').style.display = 'none';
+            document.getElementById('mainHeader').style.display = 'none';
+            document.getElementById('mainContent').style.display = 'none';
+            document.getElementById('licenseScreen').style.display = 'flex';
+            document.getElementById('machineIdDisplay').innerText = state.license.machineId;
+            document.getElementById('systemMachineId').innerText = state.license.machineId;
+            if (state.license.businessName) document.getElementById('businessNameInput').value = state.license.businessName;
+        }
+
+        function handleLogin() {
+            const username = document.getElementById('loginUsername').value.trim();
+            const pass = document.getElementById('loginPassword').value;
+            const user = state.users.find(u => u.username === username && u.pass === pass);
+            if(user) {
+                currentUser = user;
+                checkLicense();
+            } else showToast("Invalid username or password.", "error");
+        }
+
+        function confirmLogout() {
+            showConfirm("Log Out", "Are you sure you want to log out of the system?", () => { logout(); });
+        }
+
+        function logout() {
+            currentUser = null;
+            resetUI();
+            document.getElementById('loginScreen').style.display = 'flex';
+            document.getElementById('mainHeader').style.display = 'none';
+            document.getElementById('mainContent').style.display = 'none';
+            document.getElementById('licenseScreen').style.display = 'none';
+            document.getElementById('loginUsername').value = '';
+            document.getElementById('loginPassword').value = '';
+            setTimeout(() => { document.getElementById('loginUsername').focus(); }, 100);
+            showToast("Logged out successfully", "success");
+        }
+
+        function selectLicense(el, plan, price, months) {
+            document.querySelectorAll('.pricing-card').forEach(c => c.classList.remove('selected'));
+            el.classList.add('selected');
+            selectedLicense = { plan, price, months };
+        }
+
+        async function hashStr(str) {
+            try {
+                if (window.crypto && window.crypto.subtle && window.isSecureContext) {
+                    const msgBuffer = new TextEncoder().encode(str);
+                    const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+                    const hashArray = Array.from(new Uint8Array(hashBuffer));
+                    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('').substring(0, 12).toUpperCase();
+                }
+            } catch(e) {}
+            let h1 = 0x811c9dc5, h2 = 0x1000193;
+            for (let i = 0; i < str.length; i++) {
+                const c = str.charCodeAt(i);
+                h1 ^= c; h1 = (h1 * 0x01000193) >>> 0;
+                h2 = ((h2 << 5) + h2 + c) >>> 0;
+            }
+            return (h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0')).substring(0, 12).toUpperCase();
+        }
+
+        async function payLicense() {
+            if (!selectedLicense) return showToast("Please select a plan.", "warning");
+            const machineId = (state.license && state.license.machineId) || generateMachineId();
+            const businessName = document.getElementById('businessNameInput').value.trim() || "MyDuka POS";
+            showPrompt("Activate License", `Send KES ${selectedLicense.price} to M-Pesa 0143831387 (Amrakzos).<br><br>Enter the License Key:`, false, async (key) => {
+                if (!key) return;
+                const entered = key.trim().toUpperCase();
+                const parts = entered.split('-');
+                if (parts.length !== 3 || parts[0] !== 'MDK') return showToast('Invalid key format.', 'error');
+                const [, keyPlan, keySig] = parts;
+                if (keyPlan.toLowerCase() !== selectedLicense.plan) return showToast(`Key is for "${keyPlan}", not "${selectedLicense.plan}".`, 'error');
+                const expected = await hashStr(machineId + ':' + keyPlan.toLowerCase() + ':' + 'AMRAKZOS-2026');
+                if (expected !== keySig) return showToast('Invalid key for this machine.', 'error');
+                openModal('processingModal');
+                setTimeout(() => {
+                    closeModal('processingModal');
+                    let expiry = null;
+                    if (selectedLicense.plan !== 'lifetime') {
+                        expiry = new Date();
+                        expiry.setMonth(expiry.getMonth() + selectedLicense.months);
+                        expiry = expiry.toISOString();
+                    }
+                    state.license = { active: true, expiry: expiry, plan: selectedLicense.plan, machineId: machineId, activatedKey: entered, businessName: businessName };
+                    saveState();
+                    showToast('License Activated!', 'success');
+                    enterApp();
+                }, 1200);
+            });
+        }
+
+        // ================= ROLE-BASED ACCESS =================
+        function enterApp() {
+            document.getElementById('loginScreen').style.display = 'none';
+            document.getElementById('licenseScreen').style.display = 'none';
+            document.getElementById('mainHeader').style.display = 'flex';
+            document.getElementById('mainContent').style.display = 'flex';
+            document.getElementById('userRoleDisplay').innerText = `${currentUser.name} (${currentUser.role})`;
+            const bName = state.license.businessName || "MyDuka POS";
+            document.getElementById('headerBusinessName').innerText = bName;
+            document.getElementById('menuBusinessName').innerText = bName;
+            document.getElementById('pr-business-name').innerText = bName;
+            document.getElementById('topBarDateTime').style.display = 'block';
+            updateClock();
+            if(currentUser.role === 'cashier') {
+                document.getElementById('hamburgerBtn').style.display = 'none';
+            } else {
+                document.getElementById('hamburgerBtn').style.display = 'block';
+            }
+            buildMenu();
             switchTab('pos');
-            return;
-        }
-        if (confirm('Exit MyDuka POS?')) {
-            window.Capacitor.Plugins.App.exitApp();
-        }
-    });
+            if(document.getElementById('taxToggle')) document.getElementById('taxToggle').checked = state.settings.taxEnabled;
+            if(document.getElementById('loyaltyToggle')) {
+                document.getElementById('loyaltyToggle').checked = state.settings.loyaltyEnabled;
+                document.getElementById('loyalty-customer-box').style.display = state.settings.loyaltyEnabled ? 'block' : 'none';
+            }
+            if(document.getElementById('autoMpesaToggle')) document.getElementById('autoMpesaToggle').checked = state.settings.autoMpesaEnabled;
+            if(document.getElementById('manualMpesaToggle')) document.getElementById('manualMpesaToggle').checked = state.settings.manualMpesaEnabled;
+            if(document.getElementById('allowOOS')) document.getElementById('allowOOS').checked = state.settings.allowOOS;
+            if(state.settings.manualMpesaEnabled) document.getElementById('m-btn-manual').style.display = 'block';
+            else { document.getElementById('m-btn-manual').style.display = 'none'; if(currentPaymentMethod === 'manual') setPaymentMethod('cash'); }
+            if(!state.settings.autoMpesaEnabled) { document.getElementById('m-btn-mpesa').style.display = 'none'; if(currentPaymentMethod === 'mpesa') setPaymentMethod('cash'); }
+            else document.getElementById('m-btn-mpesa').style.display = 'block';
 
-    console.log('✅ MyDuka POS native bridge loaded');
-})();
-</script>
+            document.querySelectorAll('.owner-only').forEach(btn => {
+                btn.style.display = isOwner() ? 'inline-block' : 'none';
+            });
+            document.getElementById('systemMachineId').innerText = state.license.machineId;
+
+            updateCartUI();
+            renderProducts();
+        }
+
+        function buildMenu() {
+            const menu = document.getElementById('menuLinks');
+            let html = `<div class="menu-widget active" onclick="switchTab('pos', this)"><span>🛒</span> POS (Sell)</div>`;
+            if (currentUser.role !== 'cashier') {
+                html += `<div class="menu-widget" onclick="switchTab('verify', this)"><span>🔍</span> Verify M-Pesa</div>`;
+                html += `<div class="menu-widget" onclick="switchTab('inventory', this)"><span>📦</span> Inventory</div>`;
+                html += `<div class="menu-widget" onclick="switchTab('reports', this)"><span>📈</span> Sales Ledger</div>`;
+                html += `<div class="menu-widget" onclick="switchTab('suppliers', this)"><span>🚚</span> Suppliers</div>`;
+                html += `<div class="menu-widget" onclick="switchTab('customers', this)"><span>👥</span> Loyalty & Customers</div>`;
+                html += `<div class="menu-widget" onclick="switchTab('eod', this)"><span>🕒</span> End of Day</div>`;
+            }
+            if (currentUser.role === 'superadmin' || currentUser.role === 'admin') {
+                html += `<div class="menu-widget" onclick="switchTab('settings', this)"><span>⚙️</span> Settings</div>`;
+                html += `<div class="menu-widget" onclick="switchTab('ai', this)"><span>🤖</span> MyDuka POS AI</div>`;
+                html += `<div class="menu-widget" onclick="switchTab('superadmin', this)"><span>👑</span> System Admin</div>`;
+            }
+            menu.innerHTML = html;
+        }
+
+        function updateClock() {
+            const now = new Date();
+            const dateStr = now.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+            const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+            const clockEl = document.getElementById('topBarDateTime');
+            if (clockEl) clockEl.innerText = `${dateStr} | ${timeStr}`;
+        }
+        setInterval(updateClock, 1000);
+
+        function resetUI() {
+            cart = [];
+            autoSplitVerifiedAmount = 0;
+            selectedLoyaltyCustomer = null;
+            localStorage.removeItem('myduka_cart_v21');
+            document.querySelectorAll('input').forEach(i => { if(i.type !== 'button' && i.type !== 'submit' && i.type !== 'checkbox' && i.type !== 'radio' && i.id !== 'importProductsFile' && !i.id.startsWith('restore')) i.value = ''; });
+            document.querySelectorAll('textarea').forEach(t => t.value = '');
+            document.querySelectorAll('.payment-input-box').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.pay-input').forEach(i => i.classList.remove('error'));
+            document.querySelectorAll('.error-text').forEach(e => e.style.display = 'none');
+            setPaymentMethod('cash');
+            updateCartUI();
+            renderProducts();
+            if(document.getElementById('loyalty-result')) document.getElementById('loyalty-result').innerText = '';
+            const splitPhone = document.getElementById('m-split-phone');
+            if (splitPhone) splitPhone.disabled = false;
+        }
+
+        function softRefresh() {
+            const saved = JSON.parse(localStorage.getItem('myduka_v21'));
+            if (saved) { state = saved; if (!state.license) state.license = { active: false, expiry: null, plan: null, machineId: generateMachineId(), businessName: "MyDuka POS" }; }
+            const activeTab = document.querySelector('.tab-content.active').id.replace('tab-', '');
+            if (activeTab === 'pos') { renderProducts(); updateCartUI(); }
+            else if (activeTab === 'inventory') { renderInventory(); renderInventorySummary(); }
+            else if (activeTab === 'reports') renderReports();
+            else if (activeTab === 'suppliers') renderSuppliers();
+            else if (activeTab === 'customers') renderCustomers();
+            else if (activeTab === 'eod') { renderEOD(); renderEODHistory(); }
+            else if (activeTab === 'superadmin') renderUsers();
+            const btn = document.querySelector('.refresh-btn');
+            if(btn) { btn.innerText = '✅'; setTimeout(() => btn.innerText = '🔄', 800); }
+            showToast('Data refreshed successfully');
+        }
+
+        function switchTab(tabId, el) {
+            if(currentUser.role === 'cashier' && tabId !== 'pos' && tabId !== 'verify') { tabId = 'pos'; }
+            if(tabId !== 'pos' && tabId !== 'invoice-entry') {
+                document.getElementById('backBtn').style.display = 'block';
+                document.getElementById('hamburgerBtn').style.display = 'none';
+            } else {
+                document.getElementById('backBtn').style.display = 'none';
+                if (currentUser.role !== 'cashier') document.getElementById('hamburgerBtn').style.display = 'block';
+            }
+            document.getElementById('sideMenu').classList.remove('active');
+            document.getElementById('menuOverlay').classList.remove('active');
+            document.querySelectorAll('.menu-widget').forEach(item => item.classList.remove('active'));
+            if(el) el.classList.add('active');
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.getElementById(`tab-${tabId}`).classList.add('active');
+            const splitPhone = document.getElementById('m-split-phone');
+            if (splitPhone) splitPhone.disabled = false;
+            if(tabId === 'pos') { renderProducts(); updateCartUI(); document.getElementById('posSearch').focus(); }
+            if(tabId === 'verify') renderVerificationList();
+            if(tabId === 'inventory') { renderInventory(); renderInventorySummary(); }
+            if(tabId === 'reports') renderReports();
+            if(tabId === 'suppliers') renderSuppliers();
+            if(tabId === 'invoice-entry') renderInvoiceForm();
+            if(tabId === 'customers') renderCustomers();
+            if(tabId === 'eod') { renderEOD(); renderEODHistory(); }
+            if(tabId === 'superadmin') renderUsers();
+        }
+
+        function toggleMenu() {
+            document.getElementById('sideMenu').classList.toggle('active');
+            document.getElementById('menuOverlay').classList.toggle('active');
+        }
+
+        function goBack() {
+            if(document.getElementById('tab-invoice-entry').classList.contains('active')) switchTab('suppliers');
+            else switchTab('pos');
+        }
+
+        // ================= POS =================
+        function enforceNumeric(el) { el.value = el.value.replace(/[^0-9]/g, ''); }
+
+        function setPaymentMethod(method) {
+            currentPaymentMethod = method;
+            document.querySelectorAll('.pay-btn').forEach(b => b.classList.remove('selected'));
+            const btn = document.getElementById(`m-btn-${method}`);
+            if (btn) btn.classList.add('selected');
+            document.querySelectorAll('.payment-input-box').forEach(b => b.classList.remove('active'));
+            if(method === 'mpesa') document.getElementById('m-mpesa-box').classList.add('active');
+            if(method === 'manual') document.getElementById('m-manual-box').classList.add('active');
+            if(method === 'split') document.getElementById('m-split-box').classList.add('active');
+            updateCartUI();
+        }
+
+        function renderProducts() {
+            const grid = document.getElementById('m-product-grid');
+            if(!grid) return;
+            grid.innerHTML = '';
+            state.products.forEach(p => {
+                const oos = p.stock <= 0;
+                const card = document.createElement('div');
+                card.className = `product-card ${oos && !state.settings.allowOOS ? 'out-of-stock' : ''}`;
+                card.innerHTML = `<div><div class="p-name">${p.name}</div><div style="font-size:10px; color:#64748b;">${p.barcode}</div></div><div class="p-price">KES ${p.price}</div><div class="p-badge">${p.stock} left</div>`;
+                if(!oos || state.settings.allowOOS) card.onclick = () => addToCart(p.id);
+                grid.appendChild(card);
+            });
+        }
+
+        function filterProducts(q) {
+            const grid = document.getElementById('m-product-grid');
+            const term = (q || '').toLowerCase();
+            grid.innerHTML = '';
+            state.products.filter(p => p.name.toLowerCase().includes(term) || (p.barcode||'').toLowerCase().includes(term)).forEach(p => {
+                const oos = p.stock <= 0;
+                const card = document.createElement('div');
+                card.className = `product-card ${oos && !state.settings.allowOOS ? 'out-of-stock' : ''}`;
+                card.innerHTML = `<div><div class="p-name">${p.name}</div><div style="font-size:10px; color:#64748b;">${p.barcode}</div></div><div class="p-price">KES ${p.price}</div><div class="p-badge">${p.stock} left</div>`;
+                if(!oos || state.settings.allowOOS) card.onclick = () => addToCart(p.id);
+                grid.appendChild(card);
+            });
+        }
+
+        function handleBarcodeEnter(e) {
+            if (e.key === 'Enter') {
+                const term = document.getElementById('posSearch').value.trim();
+                const p = state.products.find(x => (x.barcode || '').toLowerCase() === term.toLowerCase());
+                if (p) { addToCart(p.id); document.getElementById('posSearch').value = ''; filterProducts(''); }
+            }
+        }
+
+        function addToCart(id) {
+            const product = state.products.find(p => p.id === id);
+            if (!product) return;
+            const existing = cart.find(c => c.id === id);
+            if (existing) existing.qty++;
+            else cart.push({ id: product.id, name: product.name, price: product.price, qty: 1 });
+            saveCart();
+            updateCartUI();
+        }
+
+        function saveCart() {
+            localStorage.setItem('myduka_cart_v21', JSON.stringify(cart));
+        }
+
+        function updateCartUI() {
+            const container = document.getElementById('m-cart-items');
+            const badge = document.getElementById('cartBadge');
+            const totalEl = document.getElementById('m-cart-total');
+            const payBtn = document.getElementById('m-checkout-btn');
+            if (!container) return;
+            container.innerHTML = '';
+            let total = 0, count = 0;
+            cart.forEach(item => {
+                total += item.price * item.qty; count += item.qty;
+                const row = document.createElement('div');
+                row.className = 'cart-item';
+                row.innerHTML = `
+                    <div style="flex:1; min-width:0;">
+                        <div style="font-weight:800; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${item.name}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">KES ${item.price} × ${item.qty}</div>
+                    </div>
+                    <div class="cart-qty-ctrl">
+                        <button class="qty-btn" onclick="changeQty(${item.id}, -1)">−</button>
+                        <span style="font-size:11px; font-weight:800; min-width:16px; text-align:center;">${item.qty}</span>
+                        <button class="qty-btn" onclick="changeQty(${item.id}, 1)">+</button>
+                    </div>
+                    <div style="font-weight:800; font-size:12px; margin-left:8px;">KES ${item.price * item.qty}</div>
+                `;
+                container.appendChild(row);
+            });
+            if (cart.length === 0) container.innerHTML = '<div class="empty-state">Cart is empty</div>';
+            badge.innerText = `${count} items`;
+            totalEl.innerText = `KES ${total}`;
+            if (payBtn) payBtn.disabled = cart.length === 0;
+            if (document.getElementById('cash-modal-total')) document.getElementById('cash-modal-total').innerText = `KES ${total}`;
+            if (document.getElementById('m-balance-display')) calcSplitBalance();
+        }
+
+        function changeQty(id, delta) {
+            const item = cart.find(c => c.id === id);
+            if (!item) return;
+            item.qty += delta;
+            if (item.qty <= 0) cart = cart.filter(c => c.id !== id);
+            saveCart();
+            updateCartUI();
+        }
+
+        function confirmClearCart() {
+            if (cart.length === 0) return;
+            showConfirm("Clear Cart", "Remove all items from the current order?", () => {
+                cart = [];
+                saveCart();
+                updateCartUI();
+                showToast("Cart cleared");
+            });
+        }
+
+        function getCartTotal() { return cart.reduce((s, i) => s + i.price * i.qty, 0); }
+
+        function calcSplitBalance() {
+            const total = getCartTotal();
+            const cash = parseFloat(document.getElementById('m-split-cash').value) || 0;
+            const mpesa = Math.max(0, total - cash);
+            document.getElementById('m-split-mpesa').value = mpesa;
+            const balanceEl = document.getElementById('m-balance-display');
+            if (balanceEl) {
+                const bal = total - cash - mpesa;
+                balanceEl.innerText = `KES ${bal}`;
+                balanceEl.style.color = bal === 0 ? 'var(--ke-green)' : 'var(--ke-red)';
+            }
+        }
+
+        function handlePayClick() {
+            if (cart.length === 0) return showToast("Cart is empty", "warning");
+            if (currentPaymentMethod === 'cash') {
+                openModal('cashModal');
+                document.getElementById('cash-tendered').value = '';
+                document.getElementById('change-display-box').style.display = 'none';
+                document.getElementById('complete-cash-btn').disabled = true;
+                document.getElementById('err-cash-tendered').style.display = 'none';
+                document.getElementById('cash-tendered').classList.remove('error');
+                return;
+            }
+            if (currentPaymentMethod === 'mpesa') {
+                const phone = document.getElementById('m-pos-phone').value;
+                if (!/^\d{10}$/.test(phone)) {
+                    document.getElementById('m-pos-phone').classList.add('error');
+                    document.getElementById('err-mpesa-phone').style.display = 'block';
+                    return showToast("Enter valid 10-digit phone", "error");
+                }
+                processMpesaPayment(phone, getCartTotal());
+                return;
+            }
+            if (currentPaymentMethod === 'manual') {
+                const txn = document.getElementById('m-manual-txn').value.trim();
+                const amt = parseFloat(document.getElementById('m-manual-amount').value) || 0;
+                if (!txn) return showToast("Enter transaction ID", "error");
+                if (amt < getCartTotal()) {
+                    document.getElementById('err-manual-amount').style.display = 'block';
+                    document.getElementById('m-manual-amount').classList.add('error');
+                    return showToast("Amount is less than total", "error");
+                }
+                finalizeSale({ method: 'manual', txn: txn, amount: amt, phone: '' });
+                return;
+            }
+            if (currentPaymentMethod === 'split') {
+                const cash = parseFloat(document.getElementById('m-split-cash').value) || 0;
+                const phone = document.getElementById('m-split-phone').value;
+                if (!/^\d{10}$/.test(phone)) {
+                    document.getElementById('m-split-phone').classList.add('error');
+                    document.getElementById('err-split-phone').style.display = 'block';
+                    return showToast("Enter valid 10-digit phone", "error");
+                }
+                processMpesaPayment(phone, Math.max(0, getCartTotal() - cash), 'split');
+                return;
+            }
+        }
+
+        function calcChange() {
+            const total = getCartTotal();
+            const tendered = parseFloat(document.getElementById('cash-tendered').value) || 0;
+            const change = tendered - total;
+            const errEl = document.getElementById('err-cash-tendered');
+            const box = document.getElementById('change-display-box');
+            const btn = document.getElementById('complete-cash-btn');
+            const input = document.getElementById('cash-tendered');
+            if (tendered >= total && total > 0) {
+                input.classList.remove('error');
+                errEl.style.display = 'none';
+                box.style.display = 'block';
+                document.getElementById('cash-change').innerText = `KES ${change}`;
+                btn.disabled = false;
+            } else {
+                input.classList.add('error');
+                errEl.style.display = 'block';
+                box.style.display = 'none';
+                btn.disabled = true;
+            }
+        }
+
+        function completeCashSale() {
+            const total = getCartTotal();
+            const tendered = parseFloat(document.getElementById('cash-tendered').value) || 0;
+            if (tendered < total) return;
+            closeModal('cashModal');
+            finalizeSale({ method: 'cash', txn: '', amount: tendered, change: tendered - total, phone: '' });
+        }
+
+        function processMpesaPayment(phone, amount, mode = 'mpesa') {
+            openModal('processingModal');
+            document.getElementById('proc-title').innerText = 'Sending STK Push...';
+            document.getElementById('proc-msg').innerText = `Prompt sent to ${phone} for KES ${amount}. Awaiting confirmation...`;
+            setTimeout(() => {
+                closeModal('processingModal');
+                const txnId = 'SIM' + Math.random().toString(36).substring(2, 10).toUpperCase();
+                if (mode === 'split') {
+                    const cash = parseFloat(document.getElementById('m-split-cash').value) || 0;
+                    finalizeSale({ method: 'split', txn: txnId, amount: getCartTotal(), cashAmount: cash, mpesaAmount: amount, phone: phone });
+                } else {
+                    finalizeSale({ method: 'mpesa', txn: txnId, amount: amount, phone: phone });
+                }
+            }, 2200);
+        }
+
+        function finalizeSale(paymentInfo) {
+            const total = getCartTotal();
+            const itemsSnapshot = JSON.parse(JSON.stringify(cart));
+            cart.forEach(ci => {
+                const p = state.products.find(x => x.id === ci.id);
+                if (p) p.stock = Math.max(0, p.stock - ci.qty);
+            });
+            const sale = {
+                id: Date.now(),
+                receipt: 'R' + Date.now().toString().slice(-8),
+                items: itemsSnapshot,
+                total: total,
+                method: paymentInfo.method,
+                txn: paymentInfo.txn || '',
+                phone: paymentInfo.phone || '',
+                cashier: currentUser ? currentUser.username : 'unknown',
+                cashierName: currentUser ? currentUser.name : 'Unknown',
+                timestamp: new Date().toISOString(),
+                cashAmount: paymentInfo.cashAmount || (paymentInfo.method === 'cash' ? total : 0),
+                mpesaAmount: paymentInfo.mpesaAmount || (paymentInfo.method !== 'cash' && paymentInfo.method !== 'manual' ? total : 0),
+                change: paymentInfo.change || 0
+            };
+            state.sales.push(sale);
+            lastSaleDetails = sale;
+            if (state.settings.loyaltyEnabled && selectedLoyaltyCustomer) {
+                const cust = state.customers.find(c => c.id === selectedLoyaltyCustomer.id);
+                if (cust) cust.points = (cust.points || 0) + Math.floor(total / 100);
+            }
+            saveState();
+            cart = [];
+            saveCart();
+            selectedLoyaltyCustomer = null;
+            if(document.getElementById('loyalty-result')) document.getElementById('loyalty-result').innerText = '';
+            if(document.getElementById('pos-customer-search')) document.getElementById('pos-customer-search').value = '';
+            updateCartUI();
+            renderProducts();
+            populatePrint(sale);
+            document.getElementById('success-title').innerText = 'Sale Completed!';
+            document.getElementById('success-msg').innerHTML = `Receipt: <b>${sale.receipt}</b><br>Total: <b>KES ${total}</b>${paymentInfo.change ? `<br>Change: KES ${paymentInfo.change}` : ''}`;
+            openModal('successModal');
+        }
+
+        function populatePrint(sale) {
+            document.getElementById('pr-receipt').innerText = sale.receipt;
+            document.getElementById('pr-date').innerText = new Date(sale.timestamp).toLocaleString('en-GB');
+            document.getElementById('pr-cashier').innerText = sale.cashierName;
+            document.getElementById('pr-total').innerText = `KES ${sale.total}`;
+            document.getElementById('pr-method').innerText = sale.method.toUpperCase();
+            document.getElementById('pr-ref').innerText = sale.txn || '-';
+            document.getElementById('pr-items').innerHTML = sale.items.map(i => `<tr><td>${i.name}</td><td style="text-align:center;">${i.qty}</td><td style="text-align:right;">${i.price * i.qty}</td></tr>`).join('');
+        }
+
+        function triggerPrint() { window.print(); }
+
+        function searchLoyaltyCustomer(q) {
+            const term = (q || '').trim();
+            const resEl = document.getElementById('loyalty-result');
+            selectedLoyaltyCustomer = null;
+            if (!term) { resEl.innerText = ''; return; }
+            const c = state.customers.find(x => (x.idNumber||'').includes(term) || (x.phone||'').includes(term));
+            if (c) {
+                selectedLoyaltyCustomer = c;
+                resEl.innerText = `✓ ${c.firstName} ${c.lastName} — ${c.points || 0} pts`;
+            } else {
+                resEl.innerText = 'No customer found';
+            }
+        }
+
+        // ================= VERIFY MPESA =================
+        function renderVerificationList() {
+            const el = document.getElementById('verify-list');
+            if (!el) return;
+            el.innerHTML = '<div class="empty-state">No pending verifications.</div>';
+        }
+        async function pasteRawSMS() {
+            try {
+                const txt = await navigator.clipboard.readText();
+                document.getElementById('rawSmsInput').value = txt;
+                showToast("Pasted from clipboard");
+            } catch(e) { showToast("Clipboard access denied", "error"); }
+        }
+        function processRawSMS() {
+            const raw = document.getElementById('rawSmsInput').value.trim();
+            if (!raw) return showToast("Paste an SMS first", "warning");
+            showToast("Verification logged");
+            document.getElementById('rawSmsInput').value = '';
+        }
+
+        // ================= INVENTORY =================
+        function renderInventory() {
+            const tbody = document.getElementById('inventory-tbody');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+            let filter = inventoryFilter.toLowerCase();
+            state.products.filter(p => !filter || p.name.toLowerCase().includes(filter) || (p.barcode||'').toLowerCase().includes(filter)).forEach(p => {
+                const margin = p.price - p.cost;
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${p.name}</td>
+                    <td>${p.barcode || '-'}</td>
+                    <td class="text-right">${p.cost}</td>
+                    <td class="text-right">${p.price}</td>
+                    <td class="text-right">${margin}</td>
+                    <td class="text-center">${p.stock}</td>
+                    <td>${p.stock <= 0 ? '<span style="color:red;font-weight:700;">OUT</span>' : p.stock < 5 ? '<span style="color:orange;font-weight:700;">LOW</span>' : '<span style="color:green;font-weight:700;">OK</span>'}</td>
+                    <td>
+                        <button class="btn btn-outline btn-sm" onclick="editProduct(${p.id})">Edit</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteProduct(${p.id})">Del</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function filterInventory(q) { inventoryFilter = q || ''; renderInventory(); }
+
+        function renderInventorySummary() {
+            const summary = document.getElementById('admin-inventory-summary');
+            if (!summary) return;
+            if (currentUser && currentUser.role === 'cashier') { summary.style.display = 'none'; return; }
+            summary.style.display = 'grid';
+            let retail = 0, cost = 0;
+            state.products.forEach(p => { retail += p.price * p.stock; cost += p.cost * p.stock; });
+            document.getElementById('inv-total-skus').innerText = state.products.length;
+            document.getElementById('inv-total-retail').innerText = 'KES ' + retail.toLocaleString();
+            document.getElementById('inv-total-cost').innerText = 'KES ' + cost.toLocaleString();
+            document.getElementById('inv-total-profit').innerText = 'KES ' + (retail - cost).toLocaleString();
+        }
+
+        function openProductModal() {
+            document.getElementById('edit-prod-id').value = '';
+            document.getElementById('m-new-prod-barcode').value = '';
+            document.getElementById('m-new-prod-name').value = '';
+            document.getElementById('m-new-prod-cost').value = '';
+            document.getElementById('m-new-prod-price').value = '';
+            document.getElementById('m-new-prod-stock').value = '';
+            document.getElementById('m-new-prod-expiry').value = '';
+            document.getElementById('price-error').style.display = 'none';
+            openModal('productModal');
+        }
+
+        function editProduct(id) {
+            const p = state.products.find(x => x.id === id);
+            if (!p) return;
+            document.getElementById('edit-prod-id').value = p.id;
+            document.getElementById('m-new-prod-barcode').value = p.barcode || '';
+            document.getElementById('m-new-prod-name').value = p.name;
+            document.getElementById('m-new-prod-cost').value = p.cost;
+            document.getElementById('m-new-prod-price').value = p.price;
+            document.getElementById('m-new-prod-stock').value = p.stock;
+            document.getElementById('m-new-prod-expiry').value = p.expiry || '';
+            document.getElementById('price-error').style.display = 'none';
+            openModal('productModal');
+        }
+
+        function saveProduct() {
+            const id = document.getElementById('edit-prod-id').value;
+            const barcode = document.getElementById('m-new-prod-barcode').value.trim();
+            const name = document.getElementById('m-new-prod-name').value.trim();
+            const cost = parseFloat(document.getElementById('m-new-prod-cost').value) || 0;
+            const price = parseFloat(document.getElementById('m-new-prod-price').value) || 0;
+            const stock = parseInt(document.getElementById('m-new-prod-stock').value) || 0;
+            const expiry = document.getElementById('m-new-prod-expiry').value;
+            if (!name) return showToast("Name required", "error");
+            if (price < cost) { document.getElementById('price-error').style.display = 'block'; return; }
+            if (id) {
+                const p = state.products.find(x => x.id === Number(id));
+                if (p) Object.assign(p, { barcode, name, cost, price, stock, expiry });
+            } else {
+                const newId = state.products.length ? Math.max(...state.products.map(p => p.id)) + 1 : 1;
+                state.products.push({ id: newId, barcode, name, cost, price, stock, expiry });
+            }
+            saveState();
+            closeModal('productModal');
+            renderInventory();
+            renderInventorySummary();
+            renderProducts();
+            showToast("Product saved");
+        }
+
+        function deleteProduct(id) {
+            showConfirm("Delete Product", "Are you sure you want to delete this product?", () => {
+                state.products = state.products.filter(p => p.id !== id);
+                saveState();
+                renderInventory();
+                renderInventorySummary();
+                renderProducts();
+                showToast("Product deleted");
+            });
+        }
+
+        function exportProductsCSV() {
+            const rows = [['ID','Barcode','Name','Cost','Price','Stock','Expiry']];
+            state.products.forEach(p => rows.push([p.id, p.barcode||'', p.name, p.cost, p.price, p.stock, p.expiry||'']));
+            const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = `products-${Date.now()}.csv`; a.click(); a.remove(); URL.revokeObjectURL(url);
+            showToast("Products exported");
+        }
+
+        function importProductsCSV() { document.getElementById('importProductsFile').click(); }
+
+        function handleProductsImport(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                try {
+                    const lines = ev.target.result.split('\n').filter(l => l.trim());
+                    let imported = 0;
+                    lines.slice(1).forEach(line => {
+                        const cols = line.split(',').map(c => c.replace(/^"|"$/g, '').replace(/""/g,'"'));
+                        if (cols.length < 3) return;
+                        const newId = state.products.length ? Math.max(...state.products.map(p => p.id)) + 1 : 1;
+                        state.products.push({ id: newId, barcode: cols[1]||'', name: cols[2], cost: parseFloat(cols[3])||0, price: parseFloat(cols[4])||0, stock: parseInt(cols[5])||0, expiry: cols[6]||'' });
+                        imported++;
+                    });
+                    saveState();
+                    renderInventory(); renderInventorySummary(); renderProducts();
+                    showToast(`Imported ${imported} products`);
+                } catch(err) { showToast("Import failed", "error"); }
+                e.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // ================= SALES IMPORT =================
+        function importSalesCSV() { document.getElementById('importSalesFile').click(); }
+
+                                        function forceCleanSales() {
+            if (!isOwner()) return showToast("Access denied.", "error");
+            showConfirm("Emergency Reset", "This will delete ALL sales history to fix the corruption. Your products and users are safe. Proceed?", () => {
+                // Wipe only the sales array
+                state.sales = [];
+                saveState();
+                
+                // Refresh the view
+                renderReports();
+                showToast("Sales data cleared successfully.");
+            });
+        }
+function handleSalesImport(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                try {
+                    const text = ev.target.result;
+                    // Split by lines and remove empty lines
+                    const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+                    
+                    if (lines.length < 2) return showToast("File is empty", "error");
+                    
+                    let imported = 0;
+                    let skipped = 0;
+                    
+                    // Skip the header (first line)
+                    lines.slice(1).forEach(line => {
+                        // 1. Break by commas
+                        // 2. Remove quotes
+                        // 3. Remove empty strings
+                        let cols = line.split(',').map(c => c.replace(/^"|"$/g, '').trim()).filter(c => c !== '');
+                        
+                        if (cols.length < 4) { skipped++; return; }
+
+                        const receipt = cols[0];
+                        const dateStr = cols[1];
+                        
+                        // Find the total (the last number in the array)
+                        let total = 0;
+                        for(let i = cols.length - 1; i >= 0; i--) {
+                            const num = parseFloat(cols[i]);
+                            if (!isNaN(num)) { total = num; break; }
+                        }
+
+                        // Find cashier (the last non-number string before the total)
+                        let cashierName = 'Imported';
+                        for(let i = 2; i < cols.length; i++) {
+                            if (isNaN(parseFloat(cols[i]))) {
+                                cashierName = cols[i];
+                            }
+                        }
+                        
+                        // Find method (check for cash/mpesa)
+                        let method = 'cash';
+                        if (line.toLowerCase().includes('mpesa') || line.toLowerCase().includes('m-pesa')) method = 'mpesa';
+
+                        // Prevent duplicates
+                        if (state.sales.some(s => s.receipt === receipt)) { 
+                            skipped++; 
+                            return; 
+                        }
+
+                        // Create a generic item
+                        const items = [{ id: 0, name: "Imported Sale", price: total, qty: 1 }];
+
+                        // Date parsing
+                        let timestamp;
+                        try {
+                            const d = new Date(dateStr);
+                            if (isNaN(d.getTime())) throw new Error();
+                            timestamp = d.toISOString();
+                        } catch(err) {
+                            timestamp = new Date().toISOString(); 
+                        }
+
+                        state.sales.push({
+                            id: Date.now() + Math.random(),
+                            receipt: receipt,
+                            items: items,
+                            total: total,
+                            method: method,
+                            txn: '',
+                            phone: '',
+                            cashier: cashierName,
+                            cashierName: cashierName,
+                            timestamp: timestamp,
+                            cashAmount: method === 'cash' ? total : 0,
+                            mpesaAmount: method === 'mpesa' ? total : 0,
+                            change: 0
+                        });
+                        imported++;
+                    });
+                    
+                    saveState();
+                    renderReports();
+                    showToast(`Imported ${imported} records. Skipped ${skipped} duplicates.`);
+                } catch(err) {
+                    console.error(err);
+                    showToast("Import failed. System error.", "error");
+                }
+                e.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // ================= REPORTS =================
+        function renderReports() {
+            const dateFrom = document.getElementById('reportDateFrom')?.value || '';
+            const dateTo = document.getElementById('reportDateTo')?.value || '';
+            const userF = (document.getElementById('reportUserFilter')?.value || '').toLowerCase();
+            let sales = [...state.sales];
+            
+            if (dateFrom) sales = sales.filter(s => s.timestamp.slice(0,10) >= dateFrom);
+            if (dateTo) sales = sales.filter(s => s.timestamp.slice(0,10) <= dateTo);
+            if (userF) sales = sales.filter(s => (s.cashierName||'').toLowerCase().includes(userF) || (s.cashier||'').toLowerCase().includes(userF));
+            if (reportFilter !== 'all') sales = sales.filter(s => s.method === reportFilter);
+            
+            sales.sort((a,b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+            const total = sales.reduce((s,x) => s + x.total, 0);
+            const cash = sales.filter(s => s.method === 'cash').reduce((s,x) => s + x.total, 0);
+            const mpesa = sales.filter(s => s.method === 'mpesa').reduce((s,x) => s + x.total, 0);
+            document.getElementById('report-total-amount').innerText = `KES ${total}`;
+            document.getElementById('report-total-cash').innerText = `KES ${cash}`;
+            document.getElementById('report-total-mpesa').innerText = `KES ${mpesa}`;
+            document.getElementById('report-total-count').innerText = sales.length;
+
+            document.getElementById('perf-total-sales').innerText = `KES ${total}`;
+            document.getElementById('perf-txn-count').innerText = sales.length;
+            let profit = 0;
+            sales.forEach(s => s.items.forEach(i => {
+                const p = state.products.find(x => x.id === i.id);
+                const cost = p ? p.cost : 0;
+                profit += (i.price - cost) * i.qty;
+            }));
+            document.getElementById('perf-profit').innerText = `KES ${profit}`;
+            document.getElementById('perf-avg-basket').innerText = `KES ${sales.length ? Math.round(total / sales.length) : 0}`;
+
+            const chart = document.getElementById('sales-chart');
+            if (chart) {
+                const days = {};
+                for (let i=6; i>=0; i--) {
+                    const d = new Date(); d.setDate(d.getDate() - i);
+                    const key = d.toISOString().slice(0,10);
+                    days[key] = 0;
+                }
+                sales.forEach(s => { const k = s.timestamp.slice(0,10); if (days[k] !== undefined) days[k] += s.total; });
+                const max = Math.max(...Object.values(days), 1);
+                chart.innerHTML = Object.entries(days).map(([k,v]) => `
+                    <div class="bar-col"><div class="bar-fill" style="height:${(v/max*100).toFixed(0)}%;" title="KES ${v}"></div><div class="bar-label">${k.slice(5)}</div></div>
+                `).join('');
+            }
+
+            const tbody = document.getElementById('report-tbody');
+            tbody.innerHTML = sales.map(s => `
+                <tr>
+                    <td>${s.cashierName || s.cashier}</td>
+                    <td>${s.phone || '-'}</td>
+                    <td>${s.txn || '-'}</td>
+                    <td>${new Date(s.timestamp).toLocaleString('en-GB')}</td>
+                    <td class="text-right">KES ${s.total}</td>
+                    <td>${s.method}</td>
+                    <td>${s.cashier}</td>
+                    <td><button class="btn btn-outline btn-sm" onclick="viewSaleDetail(${s.id})">View</button></td>
+                </tr>
+            `).join('') || '<tr><td colspan="8" class="empty-state">No sales</td></tr>';
+        }
+
+        function printSalesReport() {
+            if (!window.print) return showToast("Printing not supported", "error");
+            window.print();
+        }
+
+        function viewSaleDetail(id) {
+            const s = state.sales.find(x => x.id === id);
+            if (!s) return;
+            populatePrint(s);
+            document.getElementById('success-title').innerText = 'Sale Details';
+            document.getElementById('success-msg').innerHTML = `Receipt: <b>${s.receipt}</b><br>Total: <b>KES ${s.total}</b><br>Method: ${s.method}`;
+            openModal('successModal');
+        }
+
+        function filterReport(f, el) {
+            reportFilter = f;
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            if (el) el.classList.add('active');
+            renderReports();
+        }
+
+        function exportSalesCSV() {
+            const rows = [['Receipt','Date','Cashier','Method','Txn','Phone','Total']];
+            state.sales.forEach(s => rows.push([s.receipt, s.timestamp, s.cashierName, s.method, s.txn, s.phone, s.total]));
+            const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = `sales-${Date.now()}.csv`; a.click(); a.remove(); URL.revokeObjectURL(url);
+            showToast("Sales exported");
+        }
+
+        // ================= SUPPLIERS =================
+        function renderSuppliers() {
+            const tbody = document.getElementById('suppliers-tbody');
+            if (!tbody) return;
+            tbody.innerHTML = state.suppliers.filter(s => !supplierFilter || s.name.toLowerCase().includes(supplierFilter.toLowerCase())).map(s => `
+                <tr>
+                    <td>${s.name}</td>
+                    <td>${s.phone || '-'}</td>
+                    <td>${s.pin || '-'}</td>
+                    <td>${s.email || '-'}</td>
+                    <td class="text-right">KES ${s.debt || 0}</td>
+                    <td>
+                        <button class="btn btn-outline btn-sm" onclick="editSupplier(${s.id})">Edit</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteSupplier(${s.id})">Del</button>
+                    </td>
+                </tr>
+            `).join('') || '<tr><td colspan="6" class="empty-state">No suppliers</td></tr>';
+        }
+
+        function filterSuppliers(q) { supplierFilter = q; renderSuppliers(); }
+
+        function openSupplierModal() {
+            document.getElementById('edit-sup-id').value = '';
+            document.getElementById('supplier-modal-title').innerText = 'Add Supplier';
+            ['name','phone','pin','email'].forEach(k => document.getElementById('m-new-sup-'+k).value = '');
+            openModal('supplierModal');
+        }
+
+        function editSupplier(id) {
+            const s = state.suppliers.find(x => x.id === id);
+            if (!s) return;
+            document.getElementById('edit-sup-id').value = s.id;
+            document.getElementById('supplier-modal-title').innerText = 'Edit Supplier';
+            document.getElementById('m-new-sup-name').value = s.name;
+            document.getElementById('m-new-sup-phone').value = s.phone || '';
+            document.getElementById('m-new-sup-pin').value = s.pin || '';
+            document.getElementById('m-new-sup-email').value = s.email || '';
+            openModal('supplierModal');
+        }
+
+        function saveSupplier() {
+            const id = document.getElementById('edit-sup-id').value;
+            const name = document.getElementById('m-new-sup-name').value.trim();
+            const phone = document.getElementById('m-new-sup-phone').value.trim();
+            const pin = document.getElementById('m-new-sup-pin').value.trim();
+            const email = document.getElementById('m-new-sup-email').value.trim();
+            if (!name) return showToast("Supplier name required", "error");
+            if (id) {
+                const s = state.suppliers.find(x => x.id === Number(id));
+                if (s) Object.assign(s, { name, phone, pin, email });
+            } else {
+                state.suppliers.push({ id: Date.now(), name, phone, pin, email, debt: 0 });
+            }
+            saveState();
+            closeModal('supplierModal');
+            renderSuppliers();
+            showToast("Supplier saved");
+        }
+
+        function deleteSupplier(id) {
+            showConfirm("Delete Supplier", "Delete this supplier?", () => {
+                state.suppliers = state.suppliers.filter(s => s.id !== id);
+                saveState();
+                renderSuppliers();
+            });
+        }
+
+        function exportSuppliersCSV() {
+            const rows = [['Name','Phone','PIN','Email','Debt']];
+            state.suppliers.forEach(s => rows.push([s.name, s.phone, s.pin, s.email, s.debt || 0]));
+            const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = `suppliers-${Date.now()}.csv`; a.click(); a.remove(); URL.revokeObjectURL(url);
+        }
+
+        function renderInvoiceForm() {
+            const sel = document.getElementById('inv-supplier');
+            if (!sel) return;
+            sel.innerHTML = '<option value="">-- Select --</option>' + state.suppliers.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+            document.getElementById('invoice-rows-body').innerHTML = '';
+            addInvoiceRow();
+        }
+
+        function addInvoiceRow() {
+            const tbody = document.getElementById('invoice-rows-body');
+            if (!tbody) return;
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><select style="width:100%; padding:6px;" onchange="updateInvoiceTotal()">${state.products.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</select></td>
+                <td><input type="number" style="width:90px; padding:6px;" value="0" oninput="updateInvoiceTotal()"></td>
+                <td><input type="number" style="width:70px; padding:6px;" value="1" oninput="updateInvoiceTotal()"></td>
+                <td class="text-right">0</td>
+                <td><button class="btn btn-danger btn-sm" onclick="this.closest('tr').remove(); updateInvoiceTotal();">×</button></td>
+            `;
+            tbody.appendChild(tr);
+        }
+
+        function updateInvoiceTotal() {
+            let total = 0;
+            document.querySelectorAll('#invoice-rows-body tr').forEach(tr => {
+                const cost = parseFloat(tr.querySelectorAll('input')[0].value) || 0;
+                const qty = parseFloat(tr.querySelectorAll('input')[1].value) || 0;
+                const line = cost * qty;
+                tr.querySelectorAll('td')[3].innerText = line;
+                total += line;
+            });
+            document.getElementById('invoice-grand-total').innerText = total;
+        }
+
+        function postInvoice() {
+            const supId = document.getElementById('inv-supplier').value;
+            if (!supId) return showToast("Select a supplier", "error");
+            const sup = state.suppliers.find(s => s.id === Number(supId));
+            if (!sup) return;
+            let total = 0;
+            document.querySelectorAll('#invoice-rows-body tr').forEach(tr => {
+                const pid = tr.querySelector('select').value;
+                const cost = parseFloat(tr.querySelectorAll('input')[0].value) || 0;
+                const qty = parseFloat(tr.querySelectorAll('input')[1].value) || 0;
+                const product = state.products.find(p => p.id === Number(pid));
+                if (product) { product.cost = cost; product.stock += qty; }
+                total += cost * qty;
+            });
+            sup.debt = (sup.debt || 0) + total;
+            saveState();
+            showToast("Invoice posted");
+            switchTab('suppliers');
+        }
+
+        // ================= CUSTOMERS =================
+        function renderCustomers() {
+            const tbody = document.getElementById('customers-tbody');
+            if (!tbody) return;
+            tbody.innerHTML = state.customers.map(c => `
+                <tr>
+                    <td>${c.firstName} ${c.lastName}</td>
+                    <td>${c.idNumber || '-'}</td>
+                    <td>${c.phone || '-'}</td>
+                    <td class="text-right">${c.points || 0}</td>
+                </tr>
+            `).join('') || '<tr><td colspan="4" class="empty-state">No customers</td></tr>';
+        }
+
+        function filterCustomers(q) {
+            const tbody = document.getElementById('customers-tbody');
+            const term = (q||'').toLowerCase();
+            const filtered = state.customers.filter(c => `${c.firstName} ${c.lastName} ${c.phone} ${c.idNumber}`.toLowerCase().includes(term));
+            tbody.innerHTML = filtered.map(c => `
+                <tr><td>${c.firstName} ${c.lastName}</td><td>${c.idNumber || '-'}</td><td>${c.phone || '-'}</td><td class="text-right">${c.points || 0}</td></tr>
+            `).join('') || '<tr><td colspan="4" class="empty-state">No customers</td></tr>';
+        }
+
+        function saveCustomer() {
+            const fname = document.getElementById('m-new-cust-fname').value.trim();
+            const lname = document.getElementById('m-new-cust-lname').value.trim();
+            const idno = document.getElementById('m-new-cust-idno').value.trim();
+            const phone = document.getElementById('m-new-cust-phone').value.trim();
+            const location = document.getElementById('m-new-cust-location').value.trim();
+            if (!fname) return showToast("First name required", "error");
+            state.customers.push({ id: Date.now(), firstName: fname, lastName: lname, idNumber: idno, phone, location, points: 0 });
+            saveState();
+            closeModal('customerModal');
+            renderCustomers();
+            showToast("Customer added");
+        }
+
+        function exportCustomersCSV() {
+            const rows = [['First Name','Last Name','ID','Phone','Location','Points']];
+            state.customers.forEach(c => rows.push([c.firstName, c.lastName, c.idNumber, c.phone, c.location, c.points || 0]));
+            const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = `customers-${Date.now()}.csv`; a.click(); a.remove(); URL.revokeObjectURL(url);
+        }
+
+        // ================= EOD =================
+        function renderEOD() {
+            const today = new Date().toISOString().slice(0,10);
+            const sales = state.sales.filter(s => s.timestamp.slice(0,10) === today);
+            const total = sales.reduce((s,x) => s + x.total, 0);
+            const cash = sales.filter(s => s.method === 'cash').reduce((s,x) => s + x.total, 0);
+            const mpesa = sales.filter(s => s.method === 'mpesa' || s.method === 'manual' || s.method === 'split').reduce((s,x) => s + x.total, 0);
+            let profit = 0;
+            sales.forEach(s => s.items.forEach(i => {
+                const p = state.products.find(x => x.id === i.id);
+                if (p) profit += (i.price - p.cost) * i.qty;
+            }));
+            document.getElementById('eod-total').innerText = total;
+            document.getElementById('eod-cash').innerText = cash;
+            document.getElementById('eod-mpesa').innerText = mpesa;
+            document.getElementById('eod-profit').innerText = profit;
+            document.getElementById('eod-count').innerText = sales.length;
+        }
+
+        function calculateEODVariance() {
+            const input = parseFloat(document.getElementById('eod-cash-input').value) || 0;
+            const today = new Date().toISOString().slice(0,10);
+            const sysCash = state.sales.filter(s => s.timestamp.slice(0,10) === today && s.method === 'cash').reduce((s,x) => s + x.total, 0);
+            const variance = input - sysCash;
+            const el = document.getElementById('eod-variance-display');
+            el.style.display = 'block';
+            el.style.color = variance === 0 ? 'var(--ke-green)' : 'var(--ke-red)';
+            el.innerText = `Variance: KES ${variance} (${variance === 0 ? 'BALANCED' : variance > 0 ? 'OVER' : 'SHORT'})`;
+        }
+
+        function saveEODRecord() {
+            const today = new Date().toISOString().slice(0,10);
+            const sales = state.sales.filter(s => s.timestamp.slice(0,10) === today);
+            const total = sales.reduce((s,x) => s + x.total, 0);
+            const cash = sales.filter(s => s.method === 'cash').reduce((s,x) => s + x.total, 0);
+            const mpesa = total - cash;
+            const physical = parseFloat(document.getElementById('eod-cash-input').value) || 0;
+            state.eodRecords.push({
+                id: Date.now(), date: today, user: currentUser.name,
+                total, cash, mpesa, physical, variance: physical - cash,
+                timestamp: new Date().toISOString()
+            });
+            saveState();
+            renderEODHistory();
+            showToast("Z-Report saved");
+        }
+
+        function printEOD() { window.print(); }
+
+        function renderEODHistory() {
+            const tbody = document.getElementById('eod-history-tbody');
+            if (!tbody) return;
+            const dateFrom = document.getElementById('eod-history-from')?.value || '';
+            const dateTo = document.getElementById('eod-history-to')?.value || '';
+            
+            const recs = state.eodRecords.filter(r => {
+                if (dateFrom && r.date < dateFrom) return false;
+                if (dateTo && r.date > dateTo) return false;
+                return true;
+            }).sort((a,b) => b.id - a.id);
+
+            tbody.innerHTML = recs.map(r => `
+                <tr>
+                    <td>${r.date}</td><td>${r.user}</td>
+                    <td class="text-right">${r.total}</td>
+                    <td class="text-right">${r.cash}</td>
+                    <td class="text-right">${r.mpesa}</td>
+                    <td class="text-right" style="color:${r.variance===0?'green':'red'};">${r.variance}</td>
+                    <td><button class="btn btn-outline btn-sm" onclick="deleteEODRecord(${r.id})">Del</button></td>
+                </tr>
+            `).join('') || '<tr><td colspan="7" class="empty-state">No records</td></tr>';
+        }
+
+        function deleteEODRecord(id) {
+            showConfirm("Delete Record", "Delete this Z-report record?", () => {
+                state.eodRecords = state.eodRecords.filter(r => r.id !== id);
+                saveState();
+                renderEODHistory();
+            });
+        }
+
+        // ================= SETTINGS =================
+        function toggleTax() { state.settings.taxEnabled = document.getElementById('taxToggle').checked; saveState(); }
+        function toggleAutoMpesa() { state.settings.autoMpesaEnabled = document.getElementById('autoMpesaToggle').checked; saveState(); if(!state.settings.autoMpesaEnabled && currentPaymentMethod === 'mpesa') setPaymentMethod('cash'); }
+        function toggleManualMpesa() { state.settings.manualMpesaEnabled = document.getElementById('manualMpesaToggle').checked; saveState(); document.getElementById('m-btn-manual').style.display = state.settings.manualMpesaEnabled ? 'block' : 'none'; }
+        function toggleOOS() { state.settings.allowOOS = document.getElementById('allowOOS').checked; saveState(); renderProducts(); }
+        function toggleLoyalty() {
+            state.settings.loyaltyEnabled = document.getElementById('loyaltyToggle').checked;
+            saveState();
+            document.getElementById('loyalty-customer-box').style.display = state.settings.loyaltyEnabled ? 'block' : 'none';
+        }
+
+        // ================= USERS =================
+        function renderUsers() {
+            const tbody = document.getElementById('users-tbody');
+            if (!tbody) return;
+            tbody.innerHTML = state.users.map(u => `
+                <tr>
+                    <td>${u.name}</td>
+                    <td>${u.username}</td>
+                    <td>${u.role}</td>
+                    <td>
+                        ${u.role !== 'superadmin' ? `
+                            <button class="btn btn-outline btn-sm" onclick="editUser(${u.id})">Edit</button>
+                            <button class="btn btn-danger btn-sm" onclick="deleteUser(${u.id})">Delete</button>
+                        ` : '<span style="color:#64748b;">Owner</span>'}
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function openUserModal() {
+            document.getElementById('edit-user-id').value = '';
+            document.getElementById('user-modal-title').innerText = 'Create User';
+            ['m-new-user-name','m-new-user-username','m-new-user-pass'].forEach(id => document.getElementById(id).value = '');
+            document.getElementById('m-new-user-role').value = 'cashier';
+            togglePermissionGrid();
+            openModal('userModal');
+        }
+
+        function editUser(id) {
+            const u = state.users.find(x => x.id === id);
+            if (!u) return;
+            document.getElementById('edit-user-id').value = u.id;
+            document.getElementById('user-modal-title').innerText = 'Edit User';
+            document.getElementById('m-new-user-name').value = u.name;
+            document.getElementById('m-new-user-username').value = u.username;
+            document.getElementById('m-new-user-pass').value = '';
+            document.getElementById('m-new-user-role').value = u.role;
+            togglePermissionGrid();
+            openModal('userModal');
+        }
+
+        function togglePermissionGrid() {
+            const role = document.getElementById('m-new-user-role').value;
+            document.getElementById('custom-permissions-box').style.display = role === 'custom' ? 'block' : 'none';
+        }
+
+        function saveNewUser() {
+            const id = document.getElementById('edit-user-id').value;
+            const name = document.getElementById('m-new-user-name').value.trim();
+            const username = document.getElementById('m-new-user-username').value.trim();
+            const pass = document.getElementById('m-new-user-pass').value;
+            const role = document.getElementById('m-new-user-role').value;
+
+            if (!name || !username) return showToast("Name and Username required", "error");
+            
+            if (id) {
+                const u = state.users.find(x => x.id === Number(id));
+                if (!u) return;
+                if (state.users.some(x => x.username === username && x.id !== u.id)) return showToast("Username taken", "error");
+                u.name = name;
+                u.username = username;
+                if (pass) u.pass = pass;
+                u.role = role;
+            } else {
+                if (!pass) return showToast("Password required for new users", "error");
+                if (state.users.some(u => u.username === username)) return showToast("Username taken", "error");
+                state.users.push({ id: Date.now(), name, username, pass, role });
+            }
+            
+            saveState();
+            closeModal('userModal');
+            renderUsers();
+            showToast(id ? "User updated" : "User created");
+        }
+
+        function deleteUser(id) {
+            const u = state.users.find(x => x.id === id);
+            if (!u || u.role === 'superadmin') return showToast("Cannot delete owner", "error");
+            showConfirm("Delete User", `Delete ${u.name}?`, () => {
+                state.users = state.users.filter(x => x.id !== id);
+                saveState();
+                renderUsers();
+            });
+        }
+
+        function exportUsersCSV() {
+            const rows = [['Name','Username','Role']];
+            state.users.forEach(u => rows.push([u.name, u.username, u.role]));
+            const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = `users-${Date.now()}.csv`; a.click(); a.remove(); URL.revokeObjectURL(url);
+        }
+
+        function openChangePasswordModal() { document.getElementById('m-new-password').value = ''; openModal('changePasswordModal'); }
+
+        function saveNewPassword() {
+            const pass = document.getElementById('m-new-password').value;
+            if (!pass) return showToast("Password required", "error");
+            currentUser.pass = pass;
+            saveState();
+            closeModal('changePasswordModal');
+            showToast("Password updated");
+        }
+
+        // ================= STOCK ADJUST =================
+        document.addEventListener('click', () => {
+            const sel = document.getElementById('adjust-product');
+            if (sel && sel.options.length === 0) {
+                sel.innerHTML = state.products.map(p => `<option value="${p.id}">${p.name} (${p.stock})</option>`).join('');
+            }
+        });
+
+        function submitStockAdjustment() {
+            const pid = Number(document.getElementById('adjust-product').value);
+            const qty = parseInt(document.getElementById('adjust-qty').value) || 0;
+            const p = state.products.find(x => x.id === pid);
+            if (!p) return;
+            p.stock = qty;
+            saveState();
+            closeModal('stockAdjustModal');
+            renderInventory();
+            renderInventorySummary();
+            renderProducts();
+            showToast("Stock adjusted");
+        }
+
+        // ================= LICENSE MANAGER (owner-only) =================
+        function openLicenseManager() {
+            if (!isOwner()) return showToast("Access denied. Owner only.", "error");
+            openModal('licenseManagerModal');
+        }
+
+        function applyLicenseAction() {
+            if (!isOwner()) return showToast("Access denied. Owner only.", "error");
+            const action = document.getElementById('license-action').value;
+            if (action === 'revoke') {
+                state.license.active = false;
+                saveState();
+                closeModal('licenseManagerModal');
+                showToast("License revoked");
+                location.reload();
+            } else if (action === 'renew') {
+                const d = document.getElementById('license-expiry-input').value;
+                if (!d) return showToast("Pick expiry date", "error");
+                state.license.active = true;
+                state.license.expiry = new Date(d).toISOString();
+                state.license.plan = 'renewed';
+                saveState();
+                closeModal('licenseManagerModal');
+                showToast("License renewed");
+            }
+        }
+
+        // ================= RESET (owner-only) =================
+        function confirmResetSystem() {
+            if (!isOwner()) return showToast("Access denied. Owner only.", "error");
+            showPrompt("Reset System", "This will ERASE all products, sales, customers, suppliers, and invoices on this machine. Enter your password to confirm:", true, (pass) => {
+                if (pass !== currentUser.pass) return showToast("Incorrect password.", "error");
+                const lic = state.license || {};
+                const machineId = lic.machineId || generateMachineId();
+                const businessName = lic.businessName || "MyDuka POS";
+                state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+                state.license = { active: true, expiry: lic.expiry || null, plan: lic.plan || 'lifetime', machineId, businessName };
+                saveState();
+                cart = [];
+                localStorage.removeItem('myduka_cart_v21');
+                showToast("System reset. Reloading...", "success");
+                setTimeout(() => location.reload(), 1200);
+            });
+        }
+
+        // ================= AI (stub) =================
+        function handleAIEnter(e) { if (e.key === 'Enter') sendAIMessage(); }
+        function sendAIMessage() {
+            const input = document.getElementById('aiInput');
+            const msg = input.value.trim();
+            if (!msg) return;
+            const msgs = document.getElementById('aiMessages');
+            msgs.innerHTML += `<div class="msg msg-user">${msg}</div>`;
+            input.value = '';
+            setTimeout(() => {
+                msgs.innerHTML += `<div class="msg msg-ai">I'm a demo AI. Connect me to an API to enable real insights.</div>`;
+                msgs.scrollTop = msgs.scrollHeight;
+            }, 800);
+            msgs.scrollTop = msgs.scrollHeight;
+        }
+
+        // ================= BOOT =================
+        renderProducts();
+        updateCartUI();
+        setTimeout(() => { if (document.getElementById('loginScreen').style.display !== 'none') document.getElementById('loginUsername').focus(); }, 200);
+    </script>
+</body>
+</html>
